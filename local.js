@@ -32,9 +32,45 @@ globalThis.AssetLocal = (() => {
       tx.onabort = () => reject(failure || tx.error || new Error('端末に保存できませんでした。'));
     });
   }
+  async function auxiliary(mode, operation) {
+    const db = await open();
+    return new Promise((resolve,reject) => {
+      const tx = db.transaction('records',mode), store = tx.objectStore('records');
+      let value, failure;
+      const done = v => { value = v; };
+      const fail = e => { failure = e; tx.abort(); };
+      try { operation(store,done,fail); } catch(e) { fail(e); }
+      tx.oncomplete = () => resolve(value);
+      tx.onabort = tx.onerror = () => reject(failure || tx.error || Error('価格設定を保存できませんでした。'));
+    });
+  }
+  const quoteStore = {
+    get: key => auxiliary('readonly',(store,done) => { store.get(key).onsuccess = e => done(e.target.result); }),
+    set: (key,value) => auxiliary('readwrite',(store) => store.put(value,key)),
+    reserve: time => auxiliary('readwrite',(store,done,fail) => {
+      store.get('quote-budget').onsuccess = e => {
+        const day = new Date(time).toISOString().slice(0,10), prior = e.target.result || {};
+        const count = prior.day === day ? prior.count : 0;
+        const recent = (prior.recent || []).filter(t => time - t < 60000);
+        if (count >= 25 || recent.length >= 5) return fail(Error('無料枠を保護するため待機中です（25回/日・5回/分）。保存済みの値または手入力を使ってください。'));
+        store.put({day,count:count+1,recent:[...recent,time]},'quote-budget'); done(true);
+      };
+    })
+  };
+  const quotes = AssetQuotes.client(quoteStore);
   const response = (body, status = 200) => new Response(JSON.stringify(body), {status});
   async function request(path, options = {}) {
     try {
+      if (path === '/api/quote-settings') {
+        if (options.method === 'POST') {
+          const input = JSON.parse(options.body), key = (input.key || '').trim();
+          if (!/^[A-Za-z0-9]{0,128}$/.test(key) || key.toLowerCase() === 'demo') throw Error('本人用の無料APIキーを入力してください。');
+          await quoteStore.set('quote-settings',{key});
+        }
+        const config = await quoteStore.get('quote-settings');
+        return response({configured:!!config?.key});
+      }
+      if (path.startsWith('/api/quote?')) return response({error:'月次記録の自動価格取得は未対応です。評価日時点の円評価額を手入力してください。'},400);
       if (path === '/api/action') {
         const input = JSON.parse(options.body);
         const state = await transaction('readwrite', (prior, store) => {
@@ -52,9 +88,20 @@ globalThis.AssetLocal = (() => {
         return response({state,version:10,profile:'local',symbols:Object.fromEntries(state.assets.map(a => [a.id,AssetLive.symbolFor(a)]))});
       }
       if (path === '/api/live') {
-        const view = await AssetLive.liveView(state, async () => { throw Error('local'); });
+        const errors = new Map();
+        const view = await AssetLive.liveView(state, async symbol => {
+          try { return await quotes.quote(symbol); }
+          catch(error) { errors.set(symbol,error.message); throw error; }
+        });
         for (const row of view.entries) {
-          if (row.liveStatus !== 'manual') row.liveMessage = row.source === 'estimated' ? '積立の概算' : '最終入力額';
+          if (errors.has(row.symbol)) row.liveMessage = errors.get(row.symbol)+' 最終入力額・積立概算を表示します。';
+          if (row.quote?.stale) row.liveMessage = '取得失敗・上限のため保存済み価格を使用。'+row.quote.message;
+          if (row.quote?.cached && row.enteredAt && Date.parse(row.enteredAt) > row.quote.fetchedAt) {
+            const baseline = AssetLive.baseline(state,row,view.asOf);
+            const p = AssetProjection.project({...row,bases:[baseline]},view.asOf);
+            row.value = p.value; row.source = p.events.length ? 'estimated' : 'manual';
+            row.liveStatus = 'manual'; row.liveMessage = '保存済み価格より新しい手入力額を優先しています。';
+          }
         }
         return response(view);
       }
