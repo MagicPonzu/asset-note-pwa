@@ -1,0 +1,9 @@
+(function(root,factory){if(typeof module==='object')module.exports=factory();else root.AssetChoices=factory();})(typeof globalThis!=='undefined'?globalThis:this,function(){
+'use strict';
+const kinds=['現金・預金','米国株・ETF','投資信託','持株会','ポイント','その他'];
+const accounts=['預金','預り金','残金','特定・一般','NISA','DC（企業型確定拠出年金）','iDeCo','持株会','ポイント','その他'];
+const institutions=['SBI証券','野村證券','三井住友銀行','PayPay','JR東日本'];
+function get(state){if(state.choices)return state.choices;const assets=state.assets||[],unique=list=>[...new Set(list)];return {institution:unique([...assets.map(a=>a.institution),...institutions]).map(name=>({name,hidden:false})),type:unique([...kinds,...assets.map(a=>a.typeLabel||a.type)]).map(name=>({name,kind:assets.find(a=>a.typeLabel===name)?.type||name,hidden:false})),account:unique([...accounts,...assets.map(a=>a.account)]).map(name=>({name,hidden:false}))};}
+function visible(state,category,selected){const list=get(state)[category].filter(v=>!v.hidden).map(v=>v.name);if(selected&&!list.includes(selected))list.push(selected);return list;}
+return {get,visible,kinds,accounts};
+});
