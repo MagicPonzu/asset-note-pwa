@@ -7,7 +7,13 @@ function isPension(asset){
  const label = [asset.account,asset.name,asset.typeLabel].filter(Boolean).join(' ').normalize('NFKC');
  return /ideco|確定拠出|(?:^|\s)DC(?:$|\s|[（(])|企業型DC/i.test(label);
 }
-function get(state){if(state.choices)return state.choices;const assets=state.assets||[],unique=list=>[...new Set(list)];return {institution:unique([...assets.map(a=>a.institution),...institutions]).map(name=>({name,hidden:false})),type:unique([...kinds,...assets.map(a=>a.typeLabel||a.type)]).map(name=>({name,kind:assets.find(a=>a.typeLabel===name)?.type||name,hidden:false})),account:unique([...accounts,...assets.map(a=>a.account)]).map(name=>({name,hidden:false}))};}
+const pensionType = {name:'確定拠出年金',kind:'その他',hidden:false};
+function get(state){
+ if(state.choices){
+  if(state.choices.type.some(choice=>choice.name===pensionType.name))return state.choices;
+  return {...state.choices,type:[...state.choices.type,{...pensionType}]};
+ }
+ const assets=state.assets||[],unique=list=>[...new Set(list)];return {institution:unique([...assets.map(a=>a.institution),...institutions]).map(name=>({name,hidden:false})),type:unique([...kinds,...assets.map(a=>a.typeLabel||a.type),pensionType.name]).map(name=>name===pensionType.name?{...pensionType}:{name,kind:assets.find(a=>a.typeLabel===name)?.type||name,hidden:false}),account:unique([...accounts,...assets.map(a=>a.account)]).map(name=>({name,hidden:false}))};}
 function visible(state,category,selected){const list=get(state)[category].filter(v=>!v.hidden).map(v=>v.name);if(selected&&!list.includes(selected))list.push(selected);return list;}
 return {get,visible,kinds,accounts,isPension};
 });

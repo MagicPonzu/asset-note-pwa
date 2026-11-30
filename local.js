@@ -123,6 +123,4 @@ globalThis.AssetLocal = (() => {
   }
   return {request, download};
 })();
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline setup:',error.message));
-}
+

@@ -5,6 +5,8 @@ let month=today.slice(0,7),state=null,token='',screen='home',selected='',busy=fa
 let hiddenAmounts=(()=>{try{return localStorage.getItem('asset-note-hide-amounts')==='1';}catch{return false;}})();
 let includePension=(()=>{try{return localStorage.getItem('asset-note-include-pension')!=='0';}catch{return true;}})();
 let isDemo=false;let resolvedSymbols={};let overviewMode='live',liveData=null,liveLoading=false,liveError='',liveSequence=0,lastLiveUpdate=0;
+const updateDraftKey = 'asset-note-mobile-update-draft';
+let reloadingForUpdate = false;
 let allocationClosing=false;let allocationItems=[],allocationSelected=null,allocationPinned=false,allocationAnchor=null,allocationTimer;
 const trendExcluded=new Set();let trendMonth='',liveSort='desc';let assetAddDraft={},settingsBack='portfolio';
 const openEntries=new Set();let noticeTimer;const drafts={};monthInput.value=month;
@@ -24,7 +26,61 @@ function entryFor(a, asOf){return {...a,...AssetProjection.project(a,asOf)};}
 function edit(){if(!drafts[month]){const r=current();drafts[month]={asOf:r?.asOf||month+'-01',entries:[],dirty:false};syncEligible(drafts[month],r?.entries||[]);}return drafts[month];}
 function syncEligible(d,existing){const targetMonth=d.asOf.slice(0,7);d.entries=state.assets.filter(a=>a.startDate<=d.asOf&&(!a.endMonth||targetMonth<a.endMonth)||existing.some(e=>e.id===a.id)&&state.records[targetMonth]?.confirmed).map(a=>{const e=existing.find(v=>v.id===a.id)||entryFor(a,d.asOf);return e.rawValue!==undefined?e:{...e,rawValue:e.value===null?'':String(e.value),rawCost:e.cost===null?'':String(e.cost),rawQuantity:e.quantity===null?'':String(e.quantity)};});}
 function capture(){if(screen==='entry'&&content.querySelector('[data-entry]')){const d=edit();for(const i of content.querySelectorAll('[data-symbol-id]')){const e=d.entries.find(e=>e.id===i.dataset.symbolId);if(e)e.rawSymbol=i.value;}for(const input of content.querySelectorAll('[data-field]')){const e=d.entries.find(v=>v.id===input.dataset.id);if(e){if(input.dataset.field==='rawValue'&&e.rawValue!==input.value){e.source='manual';e.reference=null;}e[input.dataset.field]=input.value;}}}}
-async function load(){const res=await AssetLocal.request('/api/state',{cache:'no-store'});if(res.status===401){location.replace('/login');return;}if(!res.ok)throw Error('端末のデータを読み込めませんでした。');const result=await res.json();if(result.version!==10)throw Error('画面を再読み込みしてください。');state=result.state;token=result.token;isDemo=result.profile==='demo';try{hiddenAmounts=localStorage.getItem(preferenceKey('hide-amounts'))==='1';includePension=localStorage.getItem(preferenceKey('include-pension'))!=='0';}catch{}document.getElementById('profile-banner').hidden=!isDemo;resolvedSymbols=result.symbols||{};render();refreshLive();}
+function prepareAssetUpdate(){
+ if(!state || busy)return false;
+ const sensitive = content.querySelector('input[type="file"], input[type="password"]');
+ if(sensitive && (sensitive.files?.length || sensitive.value))return false;
+ capture();
+ const addForm = content.querySelector('[data-add]');
+ if(addForm)assetAddDraft = Object.fromEntries(new FormData(addForm));
+ const dirty = Object.fromEntries(Object.entries(drafts).filter(([,draft])=>draft.dirty));
+ const activeForm = content.querySelector('form:not([data-entry]):not([data-add])');
+ const fields = activeForm ? [...activeForm.elements].filter(el =>
+  el.name && !el.disabled && !['button','submit','file','password'].includes(el.type)
+ ) : [];
+ const editedForm = fields?.some(el => {
+  if(el.type==='checkbox'||el.type==='radio')return el.checked!==el.defaultChecked;
+  if(el.tagName==='SELECT'){
+   const initial = [...el.options].find(option=>option.defaultSelected) || el.options[0];
+   return el.value!==initial?.value;
+  }
+  return el.value!==el.defaultValue;
+ });
+ if(editedForm)return false;
+ try{
+  sessionStorage.setItem(updateDraftKey,JSON.stringify({
+   revision:state.revision,month,screen,selected,overviewMode,drafts:dirty,
+   openEntries:[...openEntries],assetAddDraft
+  }));
+ }catch{
+  if(Object.keys(dirty).length || addForm)return false;
+ }
+ reloadingForUpdate = true;
+ return true;
+}
+function restoreAssetUpdate(){
+ try{
+  const raw=sessionStorage.getItem(updateDraftKey);
+  if(!raw)return;
+  sessionStorage.removeItem(updateDraftKey);
+  const saved=JSON.parse(raw);
+  month=saved.month;
+  screen=saved.screen;
+  selected=saved.selected;
+  overviewMode=saved.overviewMode;
+  assetAddDraft=saved.assetAddDraft;
+  for(const id of saved.openEntries)openEntries.add(id);
+  if(saved.revision===state.revision)Object.assign(drafts,saved.drafts);
+  else if(Object.keys(saved.drafts).length){
+   // Keep conflicting edits available without saving over another tab's changes.
+   for(const [key,draft] of Object.entries(saved.drafts)){
+    drafts[key]=draft;
+   }
+   notify('別の画面で記録が変更されています。保存前に月次入力を確認してください。');
+  }
+ }catch(error){console.warn('Update draft:',error.message);}
+}
+async function load(){const res=await AssetLocal.request('/api/state',{cache:'no-store'});if(res.status===401){location.replace('/login');return;}if(!res.ok)throw Error('端末のデータを読み込めませんでした。');const result=await res.json();if(result.version!==10)throw Error('画面を再読み込みしてください。');state=result.state;token=result.token;isDemo=result.profile==='demo';try{hiddenAmounts=localStorage.getItem(preferenceKey('hide-amounts'))==='1';includePension=localStorage.getItem(preferenceKey('include-pension'))!=='0';}catch{}document.getElementById('profile-banner').hidden=!isDemo;resolvedSymbols=result.symbols||{};restoreAssetUpdate();render();refreshLive();}
 async function action(type,payload){if(busy)return false;busy=true;root.querySelectorAll('button').forEach(b=>b.disabled=true);notify('保存中…');try{const res=await AssetLocal.request('/api/action',{method:'POST',headers:{'Content-Type':'application/json','X-Asset-Token':token},body:JSON.stringify({revision:state.revision,action:{type,payload}})});const result=await res.json();if(!res.ok)throw Error(result.error);state=result.state;liveSequence++;liveLoading=false;refreshLive();notify('この端末に保存しました。');return true;}catch(e){notify(e.message||'保存できませんでした。入力内容は画面に残っています。');return false;}finally{busy=false;root.querySelectorAll('button').forEach(b=>b.disabled=false);}}
 async function refreshLive(){if(!state||liveLoading)return;const sequence=++liveSequence;liveLoading=true;liveError='';if(screen==='home')render();try{const r=await AssetLocal.request('/api/live',{cache:'no-store'}),data=await r.json();if(!r.ok)throw Error(data.error||'最新価格を取得できませんでした。');if(sequence!==liveSequence)return;liveData=data;lastLiveUpdate=Date.now();}catch(error){if(sequence===liveSequence)liveError=error.message;}finally{if(sequence===liveSequence){liveLoading=false;if(screen==='home')render();}}}
 function shortDate(raw){const parts=String(raw).split('-');return Number(parts[1])+'/'+Number(parts[2]);}
@@ -110,7 +166,7 @@ root.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;const
  }}else if(f.matches('[data-restore]')){if(!restoreData||!f.querySelector('[data-restore-check]').checked)throw Error('バックアップと置換の確認を選択してください。');if(await action('restore',{data:restoreData})){for(const key of Object.keys(drafts))delete drafts[key];restoreData=null;screen='home';render();}}}catch(error){f.querySelector('[data-error]').textContent=error.message;}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&state&&Date.now()-lastLiveUpdate>60000)refreshLive();});
 window.addEventListener('storage',e=>{if(e.key==='asset-note-auth-change'){liveSequence++;state=null;liveData=null;for(const k of Object.keys(drafts))delete drafts[k];content.textContent='ログイン情報を切り替えています…';location.replace('/');}});
-window.addEventListener('beforeunload',e=>{if(Object.values(drafts).some(d=>d.dirty)){e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeunload',e=>{if(!reloadingForUpdate&&Object.values(drafts).some(d=>d.dirty)){e.preventDefault();e.returnValue='';}});
 load().catch(e=>{notify(e.message);content.innerHTML='<p>データを読み込めませんでした。「最新データを読込」で再試行できます。</p>';});
 
 root.addEventListener('submit',async event=>{
