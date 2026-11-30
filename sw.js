@@ -1,4 +1,4 @@
-const cacheName = 'asset-note-shell-'+"23d09670962bdede";
+const cacheName = 'asset-note-shell-'+"92758de901fb3815";
 const files = ["./.nojekyll","./apple-touch-icon.png","./choices.js","./client.js","./domain-browser.js","./icon-192.png","./icon-512.png","./icon.svg","./index.html","./local.js","./logos/README.md","./logos/apple.ico","./logos/costco.svg","./logos/jre.ico","./logos/microsoft.ico","./logos/mufg.ico","./logos/nomura.ico","./logos/nri.ico","./logos/nvidia.ico","./logos/paypay.png","./logos/sbi.svg","./logos/smbc.ico","./logos/vanguard.ico","./manifest.webmanifest","./projection.js","./quotes.js","./style.css"];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(files)));

@@ -5,6 +5,7 @@ globalThis.AssetDomain = (()=>{ const module={exports:{}}; const {project}=Asset
 
 const types=['米国株・ETF','投資信託','持株会','現金・預金','ポイント','その他'];
 const investment=t=>['米国株・ETF','投資信託','持株会'].includes(t);
+const tracksCost = a => investment(a.type) || Choices.isPension(a);
 function fail(message,status=400){throw Object.assign(new Error(message),{status});}
 function monthValid(s){return typeof s==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(s);}
 function dateValid(s){return typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;}
@@ -24,14 +25,24 @@ function validate(state){
 }
 function entry(a){return {id:a.id,name:a.name,type:a.type,...(a.typeLabel?{typeLabel:a.typeLabel}:{}),institution:a.institution,account:a.account,currency:a.currency,value:null,cost:a.cost,quantity:a.quantity,source:'manual'};}
 function pickProjection(a,date){const {value,cost,quantity,source}=project(a,date);return {value,cost,quantity,source};}
-function summary(record){let total=0,cost=0,profit=0,unknown=0,missing=0,points=0,employee=false;for(const e of record.entries){if(e.value===null){missing++;continue;}total+=e.value;if(e.type==='ポイント')points+=e.value;if(investment(e.type)){employee ||= e.type==='持株会';if(e.cost===null)unknown++;else{cost+=e.cost;profit+=e.value-e.cost;}}}return {total,cost,profit,unknown,missing,points,employee,rate:cost>0?profit/cost*100:null};}
+function summary(record){let total=0,cost=0,profit=0,unknown=0,missing=0,points=0,employee=false;for(const e of record.entries){if(e.value===null){missing++;continue;}total+=e.value;if(e.type==='ポイント')points+=e.value;if(tracksCost(e)){employee ||= e.type==='持株会';if(e.cost===null)unknown++;else{cost+=e.cost;profit+=e.value-e.cost;}}}return {total,cost,profit,unknown,missing,points,employee,rate:cost>0?profit/cost*100:null};}
 function change(current,action,now=new Date().toISOString()){
  validate(current);const next=structuredClone(current);const p=action.payload||{};let detail='';
  if(action.type==='addAsset'){
   if(!types.includes(p.type)||!dateValid(p.startDate)||!['JPY','USD','OTHER'].includes(p.currency))fail('種類・通貨・管理開始日を確認してください。');
-  const asset={id:randomUUID(),name:text(p.name,'資産名'),institution:text(p.institution,'金融機関'),account:text(p.account,'口座区分'),type:p.type,currency:p.currency,startDate:p.startDate,cost:investment(p.type)?money(p.cost):null,quantity:quantity(p.quantity)};
+  const asset={id:randomUUID(),name:text(p.name,'資産名'),institution:text(p.institution,'金融機関'),account:text(p.account,'口座区分'),type:p.type,currency:p.currency,startDate:p.startDate,cost:tracksCost(p)?money(p.cost??null):null,quantity:quantity(p.quantity??null)};
   if(p.typeLabel){const label=text(p.typeLabel,'資産種類'),choice=Choices.get(next).type.find(v=>v.name===label&&!v.hidden);if(!choice||choice.kind!==asset.type)fail('資産種類の選択肢を選び直してください。');asset.typeLabel=label;}
-  next.assets.push(asset);for(const r of Object.values(next.records)){if(!r.confirmed&&r.asOf>=asset.startDate)r.entries.push(entry(asset));}detail=asset.id;
+  const value = money(p.value ?? null);
+  if (value !== null) {
+   asset.bases = [{date:asset.startDate,value,cost:asset.cost,quantity:asset.quantity,enteredAt:now}];
+  }
+  next.assets.push(asset);
+  for (const r of Object.values(next.records)) {
+   if (!r.confirmed && r.asOf >= asset.startDate) {
+    r.entries.push({...entry(asset),...pickProjection(asset,r.asOf)});
+   }
+  }
+  detail=asset.id;
  }else if(action.type==='createMonth'){
   if(!monthValid(p.month)||!dateValid(p.asOf)||!p.asOf.startsWith(p.month))fail('対象月と評価日を確認してください。');
   if(next.records[p.month])fail('この月の記録はすでにあります。',409);
@@ -42,7 +53,19 @@ function change(current,action,now=new Date().toISOString()){
   if(prior.confirmed&&!p.confirmed)fail('確定記録は訂正を確定するまで変更しません。');
   const eligible=next.assets.filter(a=>a.startDate<=p.asOf&&(!a.endMonth||p.month<a.endMonth)||prior.confirmed&&prior.entries.some(e=>e.id===a.id)), supplied=new Map(p.entries.map(e=>[e.id,e]));
   if(supplied.size!==p.entries.length||supplied.size!==eligible.length||eligible.some(a=>!supplied.has(a.id)))fail('評価日時点の資産と入力欄が一致しません。画面を再読み込みしてください。',409);
-  const entries=eligible.map(a=>{const data=supplied.get(a.id),old=prior.entries.find(e=>e.id===a.id);return {...(old||entry(a)),value:money(data.value),cost:investment(a.type)?money(data.cost):null,quantity:quantity(data.quantity),source:['estimated','market'].includes(data.source)?data.source:'manual',reference:data.reference||null,enteredAtKind:old&&prior.asOf===p.asOf&&old.value===data.value&&old.cost===(investment(a.type)?data.cost:null)&&old.quantity===data.quantity&&old.source===(['estimated','market'].includes(data.source)?data.source:'manual')?(old.enteredAtKind||(old.enteredAt?'entered':'saved')):'entered',enteredAt:old&&prior.asOf===p.asOf&&old.value===data.value&&old.cost===(investment(a.type)?data.cost:null)&&old.quantity===data.quantity&&old.source===(['estimated','market'].includes(data.source)?data.source:'manual')?(old.enteredAt||prior.updatedAt):now};});
+  const entries = eligible.map(a => {
+   const data = supplied.get(a.id);
+   const old = prior.entries.find(e => e.id === a.id);
+   const value = money(data.value);
+   const cost = (tracksCost(a) || (old && tracksCost(old))) ? money(data.cost) : null;
+   const qty = quantity(data.quantity);
+   const source = ['estimated','market'].includes(data.source) ? data.source : 'manual';
+   const unchanged = old && prior.asOf === p.asOf && old.value === value &&
+    old.cost === cost && old.quantity === qty && old.source === source;
+   return {...(old || entry(a)),value,cost,quantity:qty,source,reference:data.reference||null,
+    enteredAtKind:unchanged ? old.enteredAtKind || (old.enteredAt ? 'entered' : 'saved') : 'entered',
+    enteredAt:unchanged ? old.enteredAt || prior.updatedAt : now};
+  });
   if(p.confirmed&&(!entries.length||entries.some(e=>e.value===null)))fail('未入力の残高があります。全項目を入力してから確定してください。');
   next.records[p.month]={asOf:p.asOf,confirmed:p.confirmed,entries,updatedAt:now};detail=p.month;
   }else if(action.type==='setBase'||action.type==='setPlan'){
@@ -60,7 +83,7 @@ function change(current,action,now=new Date().toISOString()){
  }else fail('未対応の操作です。');
  next.revision=current.revision+1;next.audit.push({revision:next.revision,at:now,type:action.type,target:detail});next.audit=next.audit.slice(-5000);return validate(next);
 }
-module.exports={empty,validate,change,summary,monthValid,dateValid,types,investment};
+module.exports={empty,validate,change,summary,monthValid,dateValid,types,investment,tracksCost};
 
 return module.exports;})();
 globalThis.AssetLive = (()=>{ const module={exports:{}}; const {project}=AssetProjection;
@@ -70,12 +93,12 @@ const invest=t=>['米国株・ETF','投資信託','持株会'].includes(t);
 function symbolFor(a){if(a.symbol){const symbol=a.symbol.toUpperCase();return /^(?:\d{4}|\d{3}[A-Z])$/.test(symbol)?symbol+'.T':symbol;}const n=a.name.normalize('NFKC').replace(/\s/g,'');if(a.type==='持株会'&&/NRI|野村総合研究所/i.test(n))return '4307.T';if(a.type==='投資信託'){if(/iシェアーズ.*インド|SENSEX.*インド|インド.*SENSEX/i.test(n))return '89311239';if(/eMAXIS.*S&P500|^S&P500$/i.test(n))return '03311187';return '';}if(a.type!=='米国株・ETF')return '';for(const [re,s]of [[/NVIDIA|NVDA|エヌビディア/i,'NVDA'],[/VOO|^S&P500$/i,'VOO'],[/Apple|AAPL|アップル/i,'AAPL'],[/Microsoft|MSFT|マイクロソフト/i,'MSFT'],[/Costco|COST|コストコ/i,'COST']])if(re.test(n))return s;return /^[A-Z][A-Z0-9.-]{0,14}$/.test(n)?n:'';}
 function dateAt(now,zone){return new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(now);}
 function closeDate(symbol,now){const jp=/\.T$/.test(symbol),zone=jp?'Asia/Tokyo':'America/New_York',date=dateAt(now,zone);if(/^\d{8}$/.test(symbol))return dateAt(now,'Asia/Tokyo');const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',hourCycle:'h23'}).format(now));return hour>=(jp?16:17)?date:new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10);}
-function baseline(state,a,today){const records=Object.values(state.records).filter(r=>r.asOf<=today).sort((a,b)=>b.asOf.localeCompare(a.asOf));const record=records.find(r=>r.entries.some(e=>e.id===a.id&&e.value!==null));let base={date:a.startDate,value:null,cost:a.cost,quantity:a.quantity,enteredAt:null,stampKind:'none'};if(record){const e=record.entries.find(e=>e.id===a.id);base={date:record.asOf,value:e.value,cost:e.cost,quantity:e.quantity,enteredAt:e.enteredAt||record.updatedAt,stampKind:e.enteredAt&&e.enteredAtKind!=='saved'?'entered':'saved'};}const explicit=(a.bases||[]).filter(b=>b.date<=today).sort((a,b)=>b.date.localeCompare(a.date))[0];if(explicit&&explicit.date>=base.date)base={...explicit,enteredAt:explicit.enteredAt||null,stampKind:explicit.enteredAt?'entered':'none'};return base;}
+function baseline(state,a,today){const records=Object.values(state.records).filter(r=>r.asOf<=today).sort((a,b)=>b.asOf.localeCompare(a.asOf));const record=records.find(r=>r.entries.some(e=>e.id===a.id&&e.value!==null));let base={date:a.startDate,value:null,cost:a.cost,quantity:a.quantity,enteredAt:null,stampKind:'none'};if(record){const e=record.entries.find(e=>e.id===a.id);base={date:record.asOf,value:e.value,cost:e.cost,quantity:e.quantity,enteredAt:e.enteredAt||record.updatedAt,stampKind:e.enteredAt&&e.enteredAtKind!=='saved'?'entered':'saved'};}const explicit=(a.bases||[]).filter(b=>b.date<=today).sort((a,b)=>b.date.localeCompare(a.date))[0];if(explicit&&(explicit.date>base.date||explicit.date===base.date&&(!explicit.enteredAt||!base.enteredAt||explicit.enteredAt>=base.enteredAt)))base={...explicit,enteredAt:explicit.enteredAt||null,stampKind:explicit.enteredAt?'entered':'none'};return base;}
 async function liveView(state,getQuote,now=new Date()){
  const today=dateAt(now,'Asia/Tokyo'),memo=new Map();
  const get=(symbol)=>{const date=closeDate(symbol,now),key=symbol+':'+date;if(!memo.has(key))memo.set(key,Promise.resolve().then(()=>getQuote(symbol,date)));return memo.get(key);};
  const assets=state.assets.filter(a=>a.startDate<=today&&(!a.endMonth||today.slice(0,7)<a.endMonth));let index=0;const entries=new Array(assets.length);
- async function worker(){while(index<assets.length){const i=index++,a=assets[i],b=baseline(state,a,today),p=project({...a,bases:[b]},today);const e={...a,value:invest(a.type)?p.value:b.value,cost:invest(a.type)?p.cost:null,quantity:invest(a.type)?p.quantity:b.quantity,source:invest(a.type)&&p.events.length?'estimated':'manual',balanceDate:b.value===null?null:b.date,enteredAt:b.enteredAt,stampKind:b.stampKind,liveStatus:invest(a.type)?'no-symbol':'manual',reference:null};if(invest(a.type)){const symbol=symbolFor(a);e.symbol=symbol;if(symbol){try{const q=await get(symbol);e.quote=q;const qty=e.quantity;if(qty!==null&&qty!==undefined){const value=Math.round(qty/q.unit*q.price*q.fx);if(!Number.isSafeInteger(value)||value<0||value>1e12)throw Error('評価額が範囲外です。');e.value=value;e.source='market';e.liveStatus='updated';}else{e.liveStatus='quantity-required';e.liveMessage=p.events.length?'積立後の保有数量・口数を更新してください。':'保有数量・口数を入力すると評価額も更新できます。';}}catch(error){e.liveStatus='failed';e.liveMessage='価格を取得できませんでした。最後の入力額・積立概算を表示します。';}}else e.liveMessage='銘柄・投資信託コードを設定してください。';}entries[i]=e;}}
+ async function worker(){while(index<assets.length){const i=index++,a=assets[i],b=baseline(state,a,today),p=project({...a,bases:[b]},today);const e={...a,value:invest(a.type)?p.value:b.value,cost:invest(a.type)?p.cost:AssetChoices.isPension(a)?b.cost:null,quantity:invest(a.type)?p.quantity:b.quantity,source:invest(a.type)&&p.events.length?'estimated':'manual',balanceDate:b.value===null?null:b.date,enteredAt:b.enteredAt,stampKind:b.stampKind,liveStatus:invest(a.type)?'no-symbol':'manual',reference:null};if(invest(a.type)){const symbol=symbolFor(a);e.symbol=symbol;if(symbol){try{const q=await get(symbol);e.quote=q;const qty=e.quantity;if(qty!==null&&qty!==undefined){const value=Math.round(qty/q.unit*q.price*q.fx);if(!Number.isSafeInteger(value)||value<0||value>1e12)throw Error('評価額が範囲外です。');e.value=value;e.source='market';e.liveStatus='updated';}else{e.liveStatus='quantity-required';e.liveMessage=p.events.length?'積立後の保有数量・口数を更新してください。':'保有数量・口数を入力すると評価額も更新できます。';}}catch(error){e.liveStatus='failed';e.liveMessage='価格を取得できませんでした。最後の入力額・積立概算を表示します。';}}else e.liveMessage='銘柄・投資信託コードを設定してください。';}entries[i]=e;}}
  await Promise.all(Array.from({length:Math.min(3,assets.length)},worker));return {asOf:today,updatedAt:now.toISOString(),revision:state.revision,confirmed:false,entries};
 }
 module.exports={symbolFor,closeDate,baseline,liveView};

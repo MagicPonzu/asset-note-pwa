@@ -12,7 +12,7 @@ function project(asset,date){
   let [y,m]=cursor.split('-').map(Number);if(m===12){y++;m=1;}else m++;cursor=y+'-'+String(m).padStart(2,'0');
  }
  const own=events.reduce((n,e)=>n+e.own,0),total=events.reduce((n,e)=>n+e.total,0);
- return {value:base.value===null?null:base.value+total,cost:base.cost===null?null:base.cost+own,quantity:events.length?null:base.quantity,source:base.value!==null?'estimated':'manual',events,baseDate:base.date};
+ return {value:base.value===null?null:base.value+total,cost:base.cost===null?null:base.cost+own,quantity:events.length?null:base.quantity,source:base.value!==null&&events.length?'estimated':'manual',events,baseDate:base.date};
 }
 return {project};
 });
