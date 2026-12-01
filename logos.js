@@ -3,12 +3,14 @@
 globalThis.AssetLogos = (() => {
  const sprite = {"cells":{"mufg-bank":0,"mizuho":1,"resona":2,"japan-post":3,"rakuten-bank":4,"netbk":5,"paypay-bank":6,"sony-bank":7,"aeon":8,"seven":9,"jibun":10,"rakuten-sec":11,"monex":12,"matsui":13,"daiwa-sec":14,"nikko-sec":15,"esmart":16,"mufg-ms":17,"daiichi":18,"meijiyasuda":19,"sumitomo-life":20,"daiwa-am":21,"amova":22,"blackrock":23,"asset-one":24,"sbi-am":25,"rakuten-am":26,"tesla":27,"amd":28,"netflix":29,"sony":30,"nintendo":31,"softbank":32,"honda":33,"fastretail":34,"visa":35},"columns":6,"rows":6};
  const files={
+  cash:'cash.svg',
   apple:'apple.ico',nvidia:'nvidia.ico',microsoft:'microsoft.ico',costco:'costco.svg',nri:'nri.ico',
   paypay:'paypay.png',jre:'jre.ico',smbc:'smbc.ico',sbi:'sbi.svg',nomura:'nomura.ico',mufg:'mufg.ico',
   vanguard:'vanguard.ico',google:'google.ico',meta:'meta.ico',amazon:'amazon.ico',
   toyota:'toyota.ico','rakuten-point':'rakuten-point.png','v-point':'v-point.svg',nissay:'nissay.ico'
  };
  const groups=[
+  ['現金',[['cash',AssetChoices.cashInstitution]]],
   ['銀行',[
    ['mufg-bank','三菱UFJ銀行'],['smbc','三井住友銀行'],['mizuho','みずほ銀行'],['resona','りそな銀行'],
    ['japan-post','ゆうちょ銀行'],['rakuten-bank','楽天銀行'],['netbk','住信SBIネット銀行'],
@@ -86,6 +88,7 @@ globalThis.AssetLogos = (() => {
   const service=/V\s*ポイント|\bV\s+POINT\b/i.test(name)?'v-point':
    /楽天ポイント|楽天ペイ/.test(name)?'rakuten-point':'';
   const institution=normalize(asset.institution);
+  if(institution===normalize(AssetChoices.cashInstitution)||institution==='手元の現金')return 'cash';
   const fallback=institutions.find(([label,id])=>institution.includes(label)&&exists(id))?.[1]||'';
   return [issuer,direct,company,service,fallback].find(exists)||'';
  }

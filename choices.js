@@ -1,7 +1,7 @@
 (function(root,factory){if(typeof module==='object')module.exports=factory();else root.AssetChoices=factory();})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
 const kinds=['現金・預金','米国株・ETF','投資信託','持株会','ポイント','その他'];
-const cashInstitution='手元の現金',cashAccount='現金（手元）';
+const cashInstitution='現金(手元)',cashAccount='現金（手元）';
 const accounts=['預金','預り金','残金','特定・一般','NISA','DC（企業型確定拠出年金）','iDeCo','持株会','ポイント',cashAccount,'その他'];
 const institutions=['SBI証券','野村證券','三井住友銀行','PayPay','JR東日本',cashInstitution];
 const institutionGroups = {
@@ -42,20 +42,25 @@ function normalizeAccount(name){
  const alias=/^(?:旧|新)?(?:つみたて|積立|一般)?NISA(?:成長投資枠|成長枠|成長|つみたて投資枠|つみたて枠|つみたて|積立投資枠|積立枠|積立|一般)?$/;
  return alias.test(key)?'NISA':name;
 }
-function normalizeAccounts(state){
- for(const asset of state.assets)asset.account=normalizeAccount(asset.account);
- for(const record of Object.values(state.records)){
-  for(const row of record.entries)row.account=normalizeAccount(row.account);
- }
- if(state.choices){
-  const accounts=new Map();
-  for(const choice of state.choices.account){
-   const name=normalizeAccount(choice.name);
-   const prior=accounts.get(name);
-   if(prior)prior.hidden=prior.hidden&&choice.hidden;
-   else accounts.set(name,{...choice,name});
+function normalizeInstitution(name){
+ return ['手元の現金',cashInstitution].includes(name.normalize('NFKC'))?cashInstitution:name;
+}
+function normalizeLabels(state){
+ const normalize={account:normalizeAccount,institution:normalizeInstitution};
+ for(const [category,label] of Object.entries(normalize)){
+  for(const asset of state.assets)asset[category]=label(asset[category]);
+  for(const record of Object.values(state.records)){
+   for(const row of record.entries)row[category]=label(row[category]);
   }
-  state.choices.account=[...accounts.values()];
+  if(!state.choices)continue;
+  const choices=new Map();
+  for(const choice of state.choices[category]){
+   const name=label(choice.name);
+   const prior=choices.get(name);
+   if(prior)prior.hidden=prior.hidden&&choice.hidden;
+   else choices.set(name,{...choice,name});
+  }
+  state.choices[category]=[...choices.values()];
  }
  return state;
 }
@@ -68,5 +73,5 @@ function get(state){
  }
  const assets=state.assets||[],unique=list=>[...new Set(list)];return {institution:unique([...assets.map(a=>a.institution),...institutions]).map(name=>({name,hidden:false})),type:unique([...kinds,...assets.map(a=>a.typeLabel||a.type),pensionType.name]).map(name=>name===pensionType.name?{...pensionType}:{name,kind:assets.find(a=>a.typeLabel===name)?.type||name,hidden:false}),account:unique([...accounts,...assets.map(a=>a.account)]).map(name=>({name,hidden:false}))};}
 function visible(state,category,selected){const list=get(state)[category].filter(v=>!v.hidden).map(v=>v.name);if(selected&&!list.includes(selected))list.push(selected);return list;}
-return {get,visible,kinds,accounts,isPension,institutionGroups,institutionGroup,suggestions,normalizeAccount,normalizeAccounts,builtIn};
+return {get,visible,kinds,accounts,isPension,institutionGroups,institutionGroup,suggestions,normalizeAccount,normalizeLabels,cashInstitution,builtIn};
 });

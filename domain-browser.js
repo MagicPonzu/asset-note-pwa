@@ -26,7 +26,7 @@ function validate(state){
  return state;
 }
 function change(current,action,now=new Date().toISOString()){
- validate(current);const next=Choices.normalizeAccounts(structuredClone(current));const p=action.payload||{};let detail='';
+ validate(current);const next=Choices.normalizeLabels(structuredClone(current));const p=action.payload||{};let detail='';
  if(action.type==='addAsset'){
   if(!types.includes(p.type)||!dateValid(p.startDate)||!['JPY','USD','OTHER'].includes(p.currency))fail('種類・通貨・管理開始日を確認してください。');
   const asset={id:randomUUID(),name:text(p.name,'資産名'),institution:text(p.institution,'金融機関'),account:Choices.normalizeAccount(text(p.account,'口座区分')),type:p.type,currency:p.currency,startDate:p.startDate,cost:tracksCost(p)?money(p.cost??null):null,quantity:quantity(p.quantity??null)};
@@ -103,7 +103,7 @@ function change(current,action,now=new Date().toISOString()){
    if(category==='institution'&&Object.hasOwn(Choices.institutionGroups,p.section))item.section=p.section;
    list.push(item);}else{if(i===-1)fail('選択肢がありません。');if(operation==='delete'&&!Choices.builtIn(category,name))list.splice(i,1);else list[i].hidden=operation!=='show';}detail=category+':'+name;
  }else if(action.type==='restore') {
-  validate(p.data);next.assets=structuredClone(p.data.assets);next.records=structuredClone(p.data.records);if(p.data.choices)next.choices=structuredClone(p.data.choices);else delete next.choices;Choices.normalizeAccounts(next);detail='backup';
+  validate(p.data);next.assets=structuredClone(p.data.assets);next.records=structuredClone(p.data.records);if(p.data.choices)next.choices=structuredClone(p.data.choices);else delete next.choices;Choices.normalizeLabels(next);detail='backup';
  }else fail('未対応の操作です。');
  next.revision=current.revision+1;next.audit.push({revision:next.revision,at:now,type:action.type,target:detail});next.audit=next.audit.slice(-5000);return validate(next);
 }
