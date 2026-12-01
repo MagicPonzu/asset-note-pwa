@@ -7,6 +7,7 @@ const types=['米国株・ETF','投資信託','持株会','現金・預金','ポ
 const investment=t=>['米国株・ETF','投資信託','持株会'].includes(t);
 const hasUnits = a => investment(a.type) || /国内株|日本株|外国株|上場株|ETF|REIT/i.test(a.typeLabel || '');
 const tracksCost = a => hasUnits(a) || Choices.isPension(a);
+const canPlan = a => investment(a.type) || Choices.isPension(a);
 function fail(message,status=400){throw Object.assign(new Error(message),{status});}
 function monthValid(s){return typeof s==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(s);}
 function dateValid(s){return typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;}
@@ -14,7 +15,7 @@ function money(v){if(v!==null&&(!Number.isSafeInteger(v)||v<0||v>1e12))fail('金
 function quantity(v){if(v!==null&&(typeof v!=='number'||!Number.isFinite(v)||v<0||v>1e12))fail('保有数量が不正です。');return v;}
 function text(v,label,max=80){if(typeof v!=='string'||!v.trim()||v.length>max)fail(label+'を入力してください（'+max+'文字以内）。');return v.trim();}
 function checkBase(b){if(!b||!dateValid(b.date))fail('基準日が不正です。');money(b.value);money(b.cost);quantity(b.quantity);}
-function checkPlan(p){if(!p||!monthValid(p.month)||!Number.isInteger(p.day)||p.day<1||p.day>31||!Number.isInteger(p.amount)||p.amount<0||p.amount>1e9||!Number.isFinite(p.grantRate)||p.grantRate<0||p.grantRate>100||!Number.isInteger(p.multiplier)||p.multiplier<1||p.multiplier>12||!Array.isArray(p.bonusMonths)||new Set(p.bonusMonths).size!==p.bonusMonths.length||p.bonusMonths.some(m=>!Number.isInteger(m)||m<1||m>12))fail('積立設定を確認してください。');}
+function checkPlan(p){if(!p||p.employerAmount!==undefined&&(!Number.isInteger(p.employerAmount)||p.employerAmount<0||p.employerAmount>1e9)||!monthValid(p.month)||!Number.isInteger(p.day)||p.day<1||p.day>31||!Number.isInteger(p.amount)||p.amount<0||p.amount>1e9||!Number.isFinite(p.grantRate)||p.grantRate<0||p.grantRate>100||!Number.isInteger(p.multiplier)||p.multiplier<1||p.multiplier>12||!Array.isArray(p.bonusMonths)||new Set(p.bonusMonths).size!==p.bonusMonths.length||p.bonusMonths.some(m=>!Number.isInteger(m)||m<1||m>12))fail('積立設定を確認してください。');}
 function empty(){return {schema:1,revision:0,assets:[],records:{},audit:[]};}
 function validate(state){
  if(!state||state.schema!==1||!Number.isSafeInteger(state.revision)||state.revision<0||!Array.isArray(state.assets)||state.assets.length>1000||!state.records||typeof state.records!=='object'||Array.isArray(state.records)||!Array.isArray(state.audit))fail('対応していないデータ形式です。');
@@ -84,9 +85,9 @@ function change(current,action,now=new Date().toISOString()){
   asset.bases = [...(asset.bases || []).filter(row => row.date !== p.date),base];
   detail = asset.id+':'+p.date;
  }else if(action.type==='setBase'||action.type==='setPlan'){
-  const a=next.assets.find(a=>a.id===p.id);if(!a||!investment(a.type))fail('投資資産を選択してください。');
+  const a=next.assets.find(a=>a.id===p.id);if(!a||!canPlan(a))fail('積立に対応する資産を選択してください。');
   if(action.type==='setBase'){checkBase(p.base);if(p.base.date<a.startDate)fail('管理開始日以降を指定してください。');a.bases=[...(a.bases||[]).filter(b=>b.date!==p.base.date),{date:p.base.date,value:p.base.value,cost:p.base.cost,quantity:p.base.quantity,enteredAt:now}];}
-  else{checkPlan(p.plan);if(p.plan.month<a.startDate.slice(0,7))fail('管理開始月以降を指定してください。');a.plans=[...(a.plans||[]).filter(v=>v.month!==p.plan.month),{...p.plan}];}detail=a.id;
+  else{checkPlan(p.plan);if(p.plan.employerAmount>0&&!Choices.isPension(a))fail('会社拠出は確定拠出年金の資産に設定してください。');if(p.plan.month<a.startDate.slice(0,7))fail('管理開始月以降を指定してください。');a.plans=[...(a.plans||[]).filter(v=>v.month!==p.plan.month),{...p.plan}];}detail=a.id;
   }else if(action.type==='editAsset'){
  const a=next.assets.find(a=>a.id===p.id);if(!a)fail('資産がありません。');a.name=text(p.name,'資産名');a.institution=text(p.institution,'金融機関');a.account=Choices.normalizeAccount(text(p.account,'口座区分'));if(p.typeLabel!==undefined&&p.typeLabel!==(a.typeLabel||a.type)){
   const choice=Choices.get(next).type.find(v=>v.name===p.typeLabel&&!v.hidden);
@@ -119,7 +120,7 @@ function change(current,action,now=new Date().toISOString()){
  }else fail('未対応の操作です。');
  next.revision=current.revision+1;next.audit.push({revision:next.revision,at:now,type:action.type,target:detail});next.audit=next.audit.slice(-5000);return validate(next);
 }
-module.exports={empty,validate,change,summary,monthValid,dateValid,types,investment,tracksCost,hasUnits};
+module.exports={empty,validate,change,summary,monthValid,dateValid,types,investment,tracksCost,hasUnits,canPlan};
 
 return module.exports;})();
 globalThis.AssetLive = (()=>{ const module={exports:{}}; const {project}=AssetProjection;
@@ -138,7 +139,7 @@ async function liveView(state,getQuote,now=new Date()){
  const history = AssetHistory.index(state,today,{includeEstimates:true});
  const get=(symbol)=>{const date=closeDate(symbol,now),key=symbol+':'+date;if(!memo.has(key))memo.set(key,Promise.resolve().then(()=>getQuote(symbol,date)));return memo.get(key);};
  const assets=state.assets.filter(a=>a.startDate<=today&&(!a.endMonth||today.slice(0,7)<a.endMonth));let index=0;const entries=new Array(assets.length);
- async function worker(){while(index<assets.length){const i=index++,a=assets[i],b=baseline(state,a,today,history),p=project({...a,bases:[b]},today);const e={...a,value:invest(a.type)?p.value:b.value,cost:invest(a.type)?p.cost:AssetChoices.isPension(a)?b.cost:null,quantity:invest(a.type)?p.quantity:b.quantity,source:invest(a.type)&&p.events.length?'estimated':'manual',balanceDate:b.value===null?null:b.date,enteredAt:b.enteredAt,stampKind:b.stampKind,liveStatus:invest(a.type)&&getQuote?'no-symbol':'manual',reference:null};if(invest(a.type)&&getQuote){const symbol=symbolFor(a);e.symbol=symbol;if(symbol){try{const q=await get(symbol);e.quote=q;const qty=e.quantity;if(qty!==null&&qty!==undefined){const value=Math.round(qty/q.unit*q.price*q.fx);if(!Number.isSafeInteger(value)||value<0||value>1e12)throw Error('評価額が範囲外です。');e.value=value;e.source='market';e.liveStatus='updated';}else{e.liveStatus='quantity-required';e.liveMessage=p.events.length?'積立後の保有数量・口数を更新してください。':'保有数量・口数を入力すると評価額も更新できます。';}}catch(error){e.liveStatus='failed';e.liveMessage='価格を取得できませんでした。最後の入力額・積立概算を表示します。';}}else e.liveMessage='銘柄・投資信託コードを設定してください。';}entries[i]=e;}}
+ async function worker(){while(index<assets.length){const i=index++,a=assets[i],b=baseline(state,a,today,history),p=project({...a,bases:[b]},today),canPlan=invest(a.type)||AssetChoices.isPension(a);const e={...a,value:canPlan?p.value:b.value,cost:canPlan?p.cost:null,quantity:canPlan?p.quantity:b.quantity,source:canPlan&&p.events.length?'estimated':'manual',balanceDate:b.value===null?null:b.date,enteredAt:b.enteredAt,stampKind:b.stampKind,liveStatus:invest(a.type)&&getQuote?'no-symbol':'manual',reference:null};if(invest(a.type)&&getQuote){const symbol=symbolFor(a);e.symbol=symbol;if(symbol){try{const q=await get(symbol);e.quote=q;const qty=e.quantity;if(qty!==null&&qty!==undefined){const value=Math.round(qty/q.unit*q.price*q.fx);if(!Number.isSafeInteger(value)||value<0||value>1e12)throw Error('評価額が範囲外です。');e.value=value;e.source='market';e.liveStatus='updated';}else{e.liveStatus='quantity-required';e.liveMessage=p.events.length?'積立後の保有数量・口数を更新してください。':'保有数量・口数を入力すると評価額も更新できます。';}}catch(error){e.liveStatus='failed';e.liveMessage='価格を取得できませんでした。最後の入力額・積立概算を表示します。';}}else e.liveMessage='銘柄・投資信託コードを設定してください。';}entries[i]=e;}}
  await Promise.all(Array.from({length:Math.min(3,assets.length)},worker));return {asOf:today,updatedAt:now.toISOString(),revision:state.revision,confirmed:false,entries};
 }
 module.exports={symbolFor,closeDate,baseline,liveView};
