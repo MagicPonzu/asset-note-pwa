@@ -166,6 +166,7 @@ function setRefreshIndicator(){
 }
 async function refreshLive(){
  if(!state||liveLoading)return;
+ today=dateInJapan();
  const sequence=++liveSequence;
  liveLoading=true;liveError='';
  setRefreshIndicator();
@@ -201,7 +202,12 @@ function timeLabel(raw){
 function liveControls(){return liveError?'<p class="error">'+esc(liveError)+'</p>':'';}
 function refreshIcon(){return '<svg viewBox="0 0 24 24" width="27" height="27" fill="currentColor" aria-hidden="true"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8S7.58 20 12 20c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';}
 function eyeIcon(slashed){return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'+(slashed?'<path d="M3 21 21 3" stroke="white" stroke-width="4.5"/><path d="M3 21 21 3"/>':'')+'</svg>';}
-function totalAmount(r,total){return '<div class="amount-row"><div class="amount">'+moneyView(total)+'</div>'+('<button class="refresh-button '+(liveLoading?'spinning':'')+'" data-refresh-live aria-label="最新残高を更新" title="最新残高を更新" '+(liveLoading?'disabled':'')+'>'+refreshIcon()+'</button><small class="amount-asof">'+(liveLoading?'更新中…':'集計 '+esc(timeLabel(r.updatedAt)))+'</small>')+'</div>';}
+function refreshButton(label){
+ return `<button type="button" class="refresh-button ${liveLoading?'spinning':''}" data-refresh-live aria-label="${label}" title="${label}" ${liveLoading?'disabled':''}>${refreshIcon()}</button>`;
+}
+function totalAmount(r,total){
+ return `<div class="amount-row"><div class="amount">${moneyView(total)}</div>${refreshButton('最新残高を更新')}<small class="amount-asof">${liveLoading?'更新中…':'集計 '+esc(timeLabel(r.updatedAt))}</small></div>`;
+}
 function balanceRow(row){
  return `<button type="button" class="balance-row" data-asset="${row.id}" aria-label="${esc(row.name)}の詳細">
   <span class="asset-identity">${assetLogo(row)}<span class="asset-name"><strong>${esc(row.name)}</strong><small>${esc(row.institution)}</small></span></span>
@@ -298,6 +304,7 @@ function nav(next,{historyRoute,back=false,replace=false}={}){
  }
  render();
  restoreScroll();
+ if((screen==='home'||screen==='detail')&&Date.now()-lastLiveUpdate>60000)refreshLive();
 }
 window.addEventListener('popstate',event=>{
  if(!state)return;
@@ -554,10 +561,11 @@ function help(label,body){
 function apiPanel(){
  return `<form class="stack settings-form" data-quote-settings>
   <label>Alpha Vantage APIキー<input name="key" type="password" autocomplete="off" maxlength="128"></label>
+  <label class="choice-toggle"><input type="checkbox" name="realtime">リアルタイム株価を使う（利用権付きキー）</label>
   <p data-quote-setting-status role="status"></p><p class="error" data-error role="alert"></p>
-  <div class="actions"><button class="primary" type="submit" value="save">キーを保存</button><button type="submit" value="stop" data-quote-stop>自動取得を停止</button></div>
+  <div class="actions"><button class="primary" type="submit" value="save">価格取得の設定を保存</button><button type="submit" value="stop" data-quote-stop>自動取得を停止</button></div>
   <p><a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener noreferrer">無料キーの取得</a> · <a href="https://www.alphavantage.co/terms_of_service/" target="_blank" rel="noopener noreferrer">利用規約</a></p>
-  ${help('価格取得の対象・上限','米国株・ETFの終値を取得し、Frankfurterの日次参考為替で円換算します。無料枠は1日25回、アプリでは1分5回まで。取得結果は6時間再利用します。日本株・持株会・投信は手入力です。')}
+  ${help('価格取得の対象・上限','米国株・ETFの株価を日次参考為替で円換算します。無料キーは最新の終値を使い、取得結果を6時間再利用します。リアルタイムモードにはAlpha Vantageの利用権が必要で、取得結果を1分間再利用します。日本株・持株会・投信は手入力です。')}
  </form>`;
 }
 function forecastPanel(){
@@ -714,6 +722,13 @@ function recurring(){
  </div>`;
 }
 function manage(){const a=state.assets.find(a=>a.id===selected);return `<div class="stack"><button data-page="detail" data-back>詳細に戻る</button><h2>資産情報の編集</h2><form class="panel" data-manage><div class="form-grid"><label>資産名<input name="name" required maxlength="80" value="${esc(a.name)}"></label><label>金融機関<select name="institution" required>${choiceOptions('institution',a.institution)}</select></label><label>資産種類<select name="typeLabel" aria-label="資産種類" required>${choiceOptions('type',typeLabel(a))}</select></label><label>口座区分<select name="account" required>${choiceOptions('account',a.account)}</select></label><label data-invest-only>銘柄グループ（任意）<input name="portfolioGroup" maxlength="80" value="${esc(a.portfolioGroup||'')}" placeholder="例：S&P500、NVIDIA"></label><label data-invest-only>銘柄・投資信託コード（任意）<input name="symbol" maxlength="15" value="${esc(a.symbol||resolvedSymbols[a.id]||'')}" placeholder="VOO、NVDAなど"></label></div><p class="error" data-error role="alert"></p><button class="primary save-asset-info" type="submit">資産情報を保存</button></form><details class="panel delete-panel"><summary>資産を削除</summary><p class="note">この資産の残高履歴と積立設定も削除されます。</p><button type="button" data-delete>この資産を削除</button><p class="error" data-delete-error role="alert"></p></details></div>`;}
+function assetMonthlyValues(id){
+ return monthlyRecords().flatMap(record=>{
+  const row=record.entries.find(entry=>entry.id===id);
+  if(row?.value==null)return [];
+  return [{date:record.asOf,day:Date.parse(record.asOf+'T00:00:00Z')/86400000,value:row.value}];
+ });
+}
 function assetHistoryChart(rows){
  if(!rows.length)return '';
  const title='<h3>評価額の推移</h3>';
@@ -738,31 +753,42 @@ function assetHistoryChart(rows){
  </circle>`).join('');
  const dates=span?`<text x="${left}" y="147">${dateLabel(first)}</text><text x="${right}" y="147" text-anchor="end">${dateLabel(last)}</text>`:
   `<text x="${x(first.day)}" y="147" text-anchor="middle">${dateLabel(first)}</text>`;
- return `<section class="panel">${title}<svg class="asset-history-chart" data-asset-history-chart viewBox="0 0 360 154"
-  role="img" aria-label="記録日ごとの評価額の推移">${grid}${line}${dots}${dates}</svg></section>`;
+ return `<section class="panel"><div class="row">${title}<span class="muted">毎月1日</span></div><svg class="asset-history-chart" data-asset-history-chart viewBox="0 0 360 154"
+  role="img" aria-label="月初の評価額の推移">${grid}${line}${dots}${dates}</svg></section>`;
 }
 
+function displayedQuote(row){
+ const quote=row?.source==='market'?row.quote:null;
+ if(!quote)return '';
+ if(quote.stale)return '保存済み株価 · '+quote.date;
+ return quote.priceKind==='realtime'?'リアルタイム株価 · 取得 '+timeLabel(quote.fetchedAt):'終値 · '+quote.date;
+}
 function detail(){
  const a=state.assets.find(asset=>asset.id===selected);
  const rows=historyIndex().get(a.id) || [];
  const latest=rows.at(-1);
- const live=liveData?.revision===state.revision?liveData.entries.find(row=>row.id===a.id):null;
+ const live=liveData?.revision===state.revision&&liveData.asOf===today?liveData.entries.find(row=>row.id===a.id):null;
  const quote=live?.quote;
+ const market=live?.source==='market';
+ const recordedDate=latest?'記録日 '+latest.date:'記録なし';
+ const valuationNote=market?displayedQuote(live):recordedDate;
+ const canRefresh=!isDemo&&a.type==='米国株・ETF'&&AssetHistory.active(a,today);
  const quoteFormat=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:4});
  const number=n=>hiddenAmounts?'—':quoteFormat.format(n);
  const quotePanel=quote?`<details class="panel asset-quote" data-quote-details ${openQuoteDetails.has(a.id)?'open':''}><summary>株価・為替</summary><dl class="settings-about">
-  <div><dt>1株の終値</dt><dd>${number(quote.price)} ${esc(quote.currency)} · ${esc(quote.date)}</dd></div>
+  <div><dt>${quote.priceKind==='realtime'?'1株の取得価格':'1株の終値'}</dt><dd>${number(quote.price)} ${esc(quote.currency)} · ${esc(quote.date)}</dd></div>
   <div><dt>参考為替</dt><dd>1 USD = ${formatUnit(number(quote.fx)+'円')} · ${esc(quote.fxDate)}</dd></div>
   <div><dt>取得元</dt><dd>${esc(quote.provider)} · ${esc(timeLabel(new Date(quote.fetchedAt).toISOString()))}${quote.cached?'（保存済み）':''}</dd></div>
  </dl>${live.liveMessage?'<p class="note">'+esc(live.liveMessage)+'</p>':quote.stale?'<p class="note">価格を更新できなかったため、保存済みの値を表示しています。</p>':''}</details>`:
  live?.liveMessage?`<details class="panel asset-quote" data-quote-details ${openQuoteDetails.has(a.id)?'open':''}><summary>株価・為替</summary><p class="note">${esc(live.liveMessage)}</p></details>`:'';
  return `<div class="stack"><div><button data-page="home" data-back>資産残高に戻る</button></div>
   <div class="asset-detail-title"><button type="button" class="asset-icon-trigger" data-page="icon" aria-label="資産アイコンを変更" title="資産アイコンを変更">${assetLogo(a)}<svg class="asset-icon-edit" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3.5 10.4 10.8 3l2.2 2.2-7.4 7.3-2.6.5z"/></svg></button><div><h2>${esc(a.name)}</h2><p class="muted">${esc(a.institution)} · ${esc(a.account)} · ${esc(typeLabel(a))}</p></div></div>
-  <section class="panel"><h3>最後に記録した評価額</h3><div class="amount">${moneyView(latest?.value)}</div>
-   <p class="note">${latest ? '記録日 '+esc(latest.date) : '記録なし'}${latest && tracksCost(a) ? ' · 元本 '+moneyView(latest.cost) : ''}</p>
+  <section class="panel"><h3>${market?'現在の評価額':'最後に記録した評価額'}</h3>
+   ${canRefresh?'<div class="amount-row">':''}<div class="amount">${moneyView(market?live.value:latest?.value)}</div>${canRefresh?refreshButton('株価を更新')+'</div>':''}
+   <p class="note">${esc(valuationNote)}${latest && tracksCost(a) ? ' · 元本 '+moneyView(latest.cost) : ''}</p>
    <div class="actions"><button class="primary" data-balance="${a.id}">残高を入力</button><button data-page="manage">資産情報を編集</button>${AssetDomain.canPlan(a)?'<button data-page="recurring">毎月の積立を設定</button>':''}</div>
   </section>
-  ${assetHistoryChart(rows)}
+  ${assetHistoryChart(assetMonthlyValues(a.id))}
   ${rows.length?`<section class="panel"><h3>残高の記録</h3><ul class="observations">${[...rows].reverse().map(row=>`<li><span><strong>${esc(row.date)}</strong><small>${tracksCost(a)?'元本 '+moneyView(row.cost):''}</small></span><strong>${moneyView(row.value)}</strong><button type="button" data-balance="${a.id}" data-balance-date="${esc(row.date)}" aria-label="${esc(row.date)}の残高を編集">編集</button></li>`).join('')}</ul></section>`:''}
   ${quotePanel}
  </div>`;
@@ -799,7 +825,12 @@ async function refreshApiStatus(){
   const r=await AssetLocal.request('/api/quote-settings'), data=await r.json();
   if(!r.ok||!label.isConnected)return;
   label.textContent=data.configured?'キー設定済み':'キー未設定';
-  label.closest('form').querySelector('[data-quote-stop]').disabled=!data.configured;
+  const form=label.closest('form'), realtime=form.elements.realtime;
+  const edited=realtime.checked!==realtime.defaultChecked;
+  const checked=realtime.checked;
+  realtime.defaultChecked=data.realtime===true;
+  realtime.checked=edited?checked:realtime.defaultChecked;
+  form.querySelector('[data-quote-stop]').disabled=!data.configured;
  }catch{}
 }
 function render(){
@@ -1048,11 +1079,13 @@ root.addEventListener('submit',async event=>{
  busy=true;disabled.forEach(control=>{control.disabled=true;});
  try{
   const key=button.value==='stop'?'':form.elements.key.value.trim();
-  if(button.value!=='stop'&&!key)throw Error('APIキーを入力してください。');
-  const r=await AssetLocal.request('/api/quote-settings',{method:'POST',body:JSON.stringify({key})}),data=await r.json();
-  if(!r.ok)throw Error(data.error); form.reset();
+  const settings=button.value==='stop'?{key:''}:{...(key&&{key}),realtime:form.elements.realtime.checked};
+  const r=await AssetLocal.request('/api/quote-settings',{method:'POST',body:JSON.stringify(settings)}),data=await r.json();
+  if(!r.ok)throw Error(data.error);
+  form.elements.realtime.defaultChecked=data.realtime===true;
+  form.reset();
   form.querySelector('[data-error]').textContent='';
-  form.querySelector('[data-quote-setting-status]').textContent=data.configured?'無料キーをこの端末に保存しました。':'自動取得を停止しました。';
-  liveSequence++; liveLoading=false; refreshLive();
+  form.querySelector('[data-quote-setting-status]').textContent=data.configured?'価格取得の設定を保存しました。':'自動取得を停止しました。';
+  liveSequence++; liveLoading=false;liveData=null;refreshLive();
  }catch(error){form.querySelector('[data-error]').textContent=error.message;}finally{busy=false;disabled.forEach(control=>{control.disabled=false;});refreshApiStatus();}
 });

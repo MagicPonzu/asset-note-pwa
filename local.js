@@ -80,13 +80,16 @@ globalThis.AssetLocal = (() => {
       }
       if (path === '/api/quote-settings') {
         if (demo) return options.method==='POST' ? response({error:'デモモードではAPIキーを使いません。'},400) : response({configured:false});
+        let config = await settingsStore.get('quote-settings');
         if (options.method === 'POST') {
-          const input = JSON.parse(options.body), key = (input.key || '').trim();
-          if (!/^[A-Za-z0-9]{0,128}$/.test(key) || key.toLowerCase() === 'demo') throw Error('本人用の無料APIキーを入力してください。');
-          await settingsStore.set('quote-settings',{key});
+          const input = JSON.parse(options.body);
+          const key = (input.key ?? config?.key ?? '').trim();
+          if (!/^[A-Za-z0-9]{0,128}$/.test(key) || key.toLowerCase() === 'demo') throw Error('本人用のAlpha Vantage APIキーを入力してください。');
+          if (!key && input.key === undefined) throw Error('APIキーを入力してください。');
+          config = {key,realtime:!!key && input.realtime === true};
+          await settingsStore.set('quote-settings',config);
         }
-        const config = await settingsStore.get('quote-settings');
-        return response({configured:!!config?.key});
+        return response({configured:!!config?.key,realtime:config?.realtime===true});
       }
       if (path === '/api/action') {
         const input = JSON.parse(options.body);

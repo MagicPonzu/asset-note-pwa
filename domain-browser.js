@@ -154,7 +154,7 @@ async function liveView(state,getQuote,now=new Date()){
    try{
     const quote=await get(symbol);
     row.quote=quote;
-    if(quote.cached&&base.enteredAt&&Date.parse(base.enteredAt)>quote.fetchedAt){
+    if(quote.stale&&base.enteredAt&&Date.parse(base.enteredAt)>quote.fetchedAt){
      row.liveMessage='保存済みの株価より新しい手入力額を表示しています。';
      continue;
     }
