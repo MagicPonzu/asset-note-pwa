@@ -1,6 +1,6 @@
 # ロゴ画像の出典
 
-企業・サービスを識別するため、各公式サイトで公開されているアイコンをローカルに保存。画像の権利は各権利者に帰属する。表示はアプリ内の設定で無効にできる。
+企業・サービスを識別するため、各公式サイトで公開されているアイコンをローカルに保存。画像の権利は各権利者に帰属する。
 
 - apple.ico: https://www.apple.com/favicon.ico
 - nvidia.ico: https://www.nvidia.com/favicon.ico
@@ -14,3 +14,9 @@
 - nomura.ico: https://www.nomura.co.jp/assets/wm/img/common/favicon.ico
 - mufg.ico: https://www.am.mufg.jp/assets/img/common/favicon.ico
 - vanguard.ico: https://corporate.vanguard.com/etc.clientlibs/corporatesite/clientlibs/clientlib-site/resources/icons/vanguardLogos/favicon.ico
+- google.ico（Alphabet）: https://www.google.com/favicon.ico
+- meta.ico: https://static.xx.fbcdn.net/rsrc.php/y5/r/m4nf26cLQxS.ico （about.meta.com のアイコン）
+- amazon.ico: https://www.amazon.com/favicon.ico
+- toyota.ico: https://global.toyota/favicon.ico
+- rakuten-point.ico: https://point.rakuten.co.jp/img/common/favicon.ico
+- nissay.ico: https://www.nissay.co.jp/favicon.ico

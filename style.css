@@ -318,3 +318,12 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 #asset-app .help-popup header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 #asset-app .help-popup header button { min-width: 40px; min-height: 40px; padding: 0; background: var(--pale); color: var(--ink); font-size: 21px; }
 #asset-app .help-popup-text { font-size: .9rem; line-height: 1.55; }
+
+#asset-app .finance-unit { font-size: .82em; font-weight: inherit; }
+#asset-app [data-manage] .save-asset-info { margin-top: 14px; }
+#asset-app .asset-detail-title { display: flex; align-items: center; gap: 11px; min-width: 0; }
+#asset-app .asset-detail-title > div { min-width: 0; overflow-wrap: anywhere; }
+#asset-app .asset-detail-title .asset-logo { width: 44px; height: 44px; flex-basis: 44px; }
+#asset-app .asset-quote > summary { font-weight: 650; cursor: pointer; }
+#asset-app .asset-quote > dl,
+#asset-app .asset-quote > p { margin-top: 10px; }

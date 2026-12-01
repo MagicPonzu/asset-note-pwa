@@ -30,7 +30,9 @@ globalThis.AssetLocal = (() => {
       const read = store.get('portfolio');
       read.onsuccess = () => {
         try {
-          value = operation(read.result ?? (demo ? (seed ??= AssetDemo.create()) : AssetDomain.empty()), store);
+          const state = read.result ? AssetChoices.normalizeAccounts(AssetDomain.validate(read.result)) :
+            demo ? (seed ??= AssetDemo.create()) : AssetDomain.empty();
+          value = operation(state,store);
         } catch (error) {
           failure = error;
           tx.abort();
