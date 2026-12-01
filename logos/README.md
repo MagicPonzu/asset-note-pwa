@@ -18,7 +18,8 @@
 - meta.ico: https://static.xx.fbcdn.net/rsrc.php/y5/r/m4nf26cLQxS.ico （about.meta.com のアイコン）
 - amazon.ico: https://www.amazon.com/favicon.ico
 - toyota.ico: https://global.toyota/favicon.ico
-- rakuten-point.ico: https://point.rakuten.co.jp/img/common/favicon.ico
+- rakuten-point.png: https://pointcard.rakuten.co.jp/img/common/touch-icon_201810.png
+- v-point.svg: https://commons.wikimedia.org/wiki/File:V_Point_logo.svg （ロゴは三井住友カード）
 - nissay.ico: https://www.nissay.co.jp/favicon.ico
 
 ## 同梱アイコンの出典

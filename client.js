@@ -358,12 +358,19 @@ function currentBalances(){
 }
 function monthlyRecords(){
  const cache=viewCache();
- return cache.monthly??=AssetHistory.monthly(state,today,historyIndex());
+ const sourceDates=isDemo?undefined:{
+  '2026-11':asset=>AssetChoices.isPension(asset)?'2026-11-30':'2026-11-22'
+ };
+ return cache.monthly??=AssetHistory.monthly(state,today,historyIndex(),sourceDates);
 }
 const allocationCategories = ['現金','株式','確定拠出年金','その他'];
 const allocationColors = ['#007fa8','#6c91c3','#bd9bcd','#83b7bc','#bac6d5'];
 function observationList(record){
- const rows = record.entries.map(row => `<li><span><strong>${esc(row.name)}</strong><small>${row.observationDate ? esc(row.observationDate)+(row.inferred?' の記録を使用':' の記録') : '記録なし'}</small></span><strong>${moneyView(row.value)}</strong></li>`).join('');
+ const rows = record.entries.map(row => {
+  const date=row.observationDate;
+  const caption=date?date+(row.assignedDate?' の記録を月初に適用':row.inferred?' の記録を使用':' の記録'):'記録なし';
+  return `<li><span><strong>${esc(row.name)}</strong><small>${esc(caption)}</small></span><strong>${moneyView(row.value)}</strong></li>`;
+ }).join('');
  return `<ul class="observations">${rows}</ul>`;
 }
 function composition(){
@@ -505,17 +512,19 @@ function apiPanel(){
  </form>`;
 }
 function forecastPanel(){
- const {labels,earliestBirthday,rateLimit,maxAge,classify}=AssetForecast;
+ const {labels,earliestBirthday,rateLimit,maxAge,classFor}=AssetForecast;
  const {enabled,birthday,age,rates,overrides}=forecastSettings;
  const assets=state.assets.filter(asset=>!asset.endMonth||asset.endMonth>today.slice(0,7));
  const classes=Object.entries(labels);
- const classifications=assets.map(asset=>`<label class="forecast-class">
-  <span>${esc(asset.name)}<small>${esc(asset.institution)} · ${esc(asset.account)}</small></span>
-  <select name="class:${asset.id}">
-   <option value="">自動（${labels[classify(asset)]}）</option>
-   ${classes.map(([key,label])=>`<option value="${key}" ${overrides[asset.id]===key?'selected':''}>${label}</option>`).join('')}
-  </select>
- </label>`).join('');
+ const classifications=assets.map(asset=>{
+  const selected=classFor(asset,overrides);
+  return `<label class="forecast-class">
+   <span>${esc(asset.name)}<small>${esc(asset.institution)} · ${esc(asset.account)}</small></span>
+   <select name="class:${asset.id}" data-forecast-asset="${asset.id}">
+    ${classes.map(([key,label])=>`<option value="${key}" ${selected===key?'selected':''}>${label}</option>`).join('')}
+   </select>
+  </label>`;
+ }).join('');
  return `<form class="stack settings-form" data-forecast-settings>
   <div class="forecast-setting-top">
    <label class="choice-toggle"><input type="checkbox" name="enabled" ${enabled?'checked':''}>資産総額に表示</label>
@@ -523,12 +532,12 @@ function forecastPanel(){
   </div>
   <div class="forecast-dates">
    <label>誕生日<input type="date" name="birthday" min="${earliestBirthday}" max="${today}" value="${birthday}" ${enabled?'required':''}></label>
-   <label>予測する年齢（歳）<input type="number" name="age" min="1" max="${maxAge}" inputmode="numeric" value="${age}" required></label>
+   <label>予測する年齢<span class="forecast-input"><input type="number" name="age" min="1" max="${maxAge}" inputmode="numeric" value="${age}" required><span>歳</span></span></label>
   </div>
-  <fieldset class="forecast-rates"><legend>想定年率（％）</legend><div>
-   ${classes.map(([key,label])=>`<label>${label}<input type="number" name="${key}" inputmode="decimal" min="-${rateLimit}" max="${rateLimit}" step="0.01" value="${rates[key]}" required></label>`).join('')}
+  <fieldset class="forecast-rates"><legend>想定年率</legend><div>
+   ${classes.map(([key,label])=>`<label>${label}<span class="forecast-input"><input type="number" name="${key}" inputmode="decimal" min="-${rateLimit}" max="${rateLimit}" step="0.01" value="${rates[key]}" required><span>%</span></span></label>`).join('')}
   </div></fieldset>
-  ${classifications?settingsSection('forecast-classes','資産ごとの運用区分',`<p class="note">運用先が不明な資産やバランス型は、初期判定では現金系です。</p>${classifications}`,'settings-subsection'):''}
+  ${classifications?settingsSection('forecast-classes','資産ごとの運用区分',classifications,'settings-subsection'):''}
   <p class="error" data-error role="alert"></p>
   <button type="submit" class="primary">予測の設定を保存</button>
  </form>`;
@@ -701,8 +710,8 @@ function balanceInput(){
     ${tracksCost(a)?`<label>元本（円・任意）<input name="cost" inputmode="numeric" value="${esc(cost)}"></label>`:''}
     ${AssetDomain.hasUnits(a)?`<label>${a.type==='投資信託'?'保有口数':'保有数量'}（任意）<input name="quantity" inputmode="decimal" value="${esc(qty)}"></label>`:''}
    </div>
-   
-   <p class="error" data-error role="alert"></p><button class="primary" type="submit">残高を保存</button>
+   <p class="error" data-error role="alert"></p>
+   <button class="primary balance-save" type="submit">残高を保存</button>
   </form>`}
  </div>`;
 }
@@ -867,10 +876,14 @@ root.addEventListener('change',async e=>{const el=e.target;
 root.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;const f=e.target;try{if(f.matches('[data-choice-add]')){const p=Object.fromEntries(new FormData(f));if(await action('updateChoice',{category:f.dataset.category,operation:'add',name:p.name,kind:p.kind,section:p.section})){render();notify('選択肢を追加しました。');}return;}
  if(f.matches('[data-forecast-settings]')){
   const data=new FormData(f);
+  const overrides={...forecastSettings.overrides};
+  for(const field of f.querySelectorAll('[data-forecast-asset]')){
+   if(!field.selectedOptions[0].defaultSelected)overrides[field.dataset.forecastAsset]=field.value;
+  }
   const settings={
    enabled:data.has('enabled'),birthday:data.get('birthday'),age:Number(data.get('age')),
    rates:Object.fromEntries(Object.keys(AssetForecast.labels).map(key=>[key,Number(data.get(key))])),
-   overrides:Object.fromEntries([...data].filter(([name,value])=>name.startsWith('class:')&&value).map(([name,value])=>[name.slice(6),value]))
+   overrides
   };
   const button=f.querySelector('button[type=submit]');
   busy=true;

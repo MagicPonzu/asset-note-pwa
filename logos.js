@@ -6,7 +6,7 @@ globalThis.AssetLogos = (() => {
   apple:'apple.ico',nvidia:'nvidia.ico',microsoft:'microsoft.ico',costco:'costco.svg',nri:'nri.ico',
   paypay:'paypay.png',jre:'jre.ico',smbc:'smbc.ico',sbi:'sbi.svg',nomura:'nomura.ico',mufg:'mufg.ico',
   vanguard:'vanguard.ico',google:'google.ico',meta:'meta.ico',amazon:'amazon.ico',
-  toyota:'toyota.ico','rakuten-point':'rakuten-point.ico',nissay:'nissay.ico'
+  toyota:'toyota.ico','rakuten-point':'rakuten-point.png','v-point':'v-point.svg',nissay:'nissay.ico'
  };
  const groups=[
   ['銀行',[
@@ -26,8 +26,11 @@ globalThis.AssetLogos = (() => {
    ['asset-one','アセットマネジメントOne'],['sbi-am','SBIアセットマネジメント'],
    ['rakuten-am','楽天投信投資顧問'],['vanguard','バンガード'],['state-street','ステート・ストリート']
   ]],
+  ['ポイント',[
+   ['v-point','Vポイント'],['rakuten-point','楽天ポイント'],['jre','JR東日本・JRE POINT']
+  ]],
   ['決済・保険',[
-   ['paypay','PayPay'],['rakuten-point','楽天ポイント・楽天ペイ'],['jre','JR東日本・JRE POINT'],
+   ['paypay','PayPay'],
    ['nissay','日本生命'],['daiichi','第一生命'],['meijiyasuda','明治安田生命'],['sumitomo-life','住友生命']
   ]]
  ];
@@ -43,8 +46,8 @@ globalThis.AssetLogos = (() => {
   SPY:'state-street'
  };
  const normalize=text=>String(text||'').normalize('NFKC').toUpperCase().replace(/[\s・-]/g,'');
- const institutions=groups.flatMap(([,items])=>items)
-  .flatMap(([id,name])=>name.split('・').length===2&&['rakuten-point','jre'].includes(id)?
+ const institutions=[...groups.flatMap(([,items])=>items),['rakuten-point','楽天ペイ']]
+  .flatMap(([id,name])=>id==='jre'?
    name.split('・').map(alias=>[normalize(alias),id]):[[normalize(name),id]])
   .sort(([a],[b])=>b.length-a.length);
  const companyNames=[
@@ -80,7 +83,8 @@ globalThis.AssetLogos = (() => {
   const direct=security&&Object.hasOwn(companyCodes,symbol)?companyCodes[symbol]:'';
   const issuer=fund?fundManager(name,symbol):'';
   const company=!fund&&security?(companyNames.find(([pattern])=>pattern.test(name))?.[1]||fundManager(name,symbol)):'';
-  const service=/楽天ポイント|楽天ペイ/.test(name)?'rakuten-point':'';
+  const service=/V\s*ポイント|\bV\s+POINT\b/i.test(name)?'v-point':
+   /楽天ポイント|楽天ペイ/.test(name)?'rakuten-point':'';
   const institution=normalize(asset.institution);
   const fallback=institutions.find(([label,id])=>institution.includes(label)&&exists(id))?.[1]||'';
   return [issuer,direct,company,service,fallback].find(exists)||'';

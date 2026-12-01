@@ -51,24 +51,30 @@ globalThis.AssetHistory = (() => {
     return target-before.day <= after.day-target ? before : after;
   }
 
-  function snapshot(assets, byAsset, asOf) {
+  function snapshot(assets, byAsset, asOf, sourceDateFor) {
     const target = day(asOf);
-    const entries = assets.filter(asset => active(asset, asOf)).map(asset => {
-      const row = nearest(byAsset.get(asset.id) || [], target);
-      return {
+    const entries = [];
+    for (const asset of assets) {
+      const rows = byAsset.get(asset.id) || [];
+      const sourceDate = sourceDateFor?.(asset);
+      const chosen = sourceDate && active(asset,sourceDate) && rows.find(row => row.date === sourceDate);
+      if (!chosen && !active(asset,asOf)) continue;
+      const row = chosen || nearest(rows,target);
+      entries.push({
         ...asset,
         ...(row?.classification && {
           type:row.classification.type,typeLabel:row.classification.typeLabel,
           institution:row.classification.institution,account:row.classification.account
         }),
         value:row?.value ?? null,cost:row?.cost ?? null,
-        observationDate:row?.date ?? null, inferred:!!row && row.date !== asOf
-      };
-    });
+        observationDate:row?.date ?? null, inferred:!!row && row.date !== asOf,
+        assignedDate:!!chosen
+      });
+    }
     return {asOf,entries};
   }
 
-  function monthly(state, through, history = index(state, through)) {
+  function monthly(state, through, history = index(state, through), sourceDates = {}) {
     const first = [...history.values()].reduce((min, rows) =>
       rows[0].date < min ? rows[0].date : min, through);
     let [year, month] = first.slice(0,7).split('-').map(Number);
@@ -77,7 +83,7 @@ globalThis.AssetHistory = (() => {
       const key = year+'-'+String(month).padStart(2,'0');
       const asOf = key+'-01';
       if (asOf > through) break;
-      const record = snapshot(state.assets, history, asOf);
+      const record = snapshot(state.assets, history, asOf, sourceDates[key]);
       if (record.entries.some(row => row.value !== null)) result.push({month:key,...record});
       if (++month === 13) { month = 1; year++; }
     }

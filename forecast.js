@@ -1,7 +1,7 @@
 'use strict';
 
 globalThis.AssetForecast = (() => {
-  const labels = Object.freeze({cash:'現金系',stock:'株式系',bond:'債券系'});
+  const labels = Object.freeze({cash:'現金',stock:'株式',bond:'債券'});
   const rates = Object.freeze({cash:0,stock:7,bond:3});
   const defaults = Object.freeze({enabled:false,birthday:'',age:65,rates,overrides:Object.freeze({})});
   const earliestBirthday = '1900-01-01';
@@ -58,14 +58,28 @@ globalThis.AssetForecast = (() => {
     return years+(target-end)/(next-end);
   }
 
+  function classFromLabel(text) {
+    const label = text.normalize('NFKC');
+    if (/現金|預金|ポイント|元本確保|バランス|資産分散|ターゲット.?デート|balanced|target.?date/i.test(label)) return 'cash';
+    if (/債券|国債|社債|公債|\bbonds?\b|fixed income|treasur(?:y|ies)/i.test(label)) return 'bond';
+    if (/株式|国内株|日本株|外国株|米国株|上場株|オール.?カントリー|オルカン|S\s*&\s*P\s*500|NASDAQ|MSCI|TOPIX|日経\s*225|\bequit(?:y|ies)\b|\bstocks?\b/i.test(label)) return 'stock';
+    return '';
+  }
+
   function classify(asset) {
     if (asset.type === '現金・預金' || asset.type === 'ポイント') return 'cash';
-    const label = [asset.typeLabel,asset.name,asset.portfolioGroup].filter(Boolean).join(' ').normalize('NFKC');
-    if (/元本確保|定期預金|普通預金|バランス|資産分散|ターゲット.?デート|balanced|target.?date/i.test(label)) return 'cash';
-    if (bondSymbols.has(asset.symbol) || /債券|国債|社債|公債|\bbonds?\b|fixed income|treasur(?:y|ies)/i.test(label)) return 'bond';
-    if (/株式|国内株|日本株|外国株|米国株|上場株|オール.?カントリー|オルカン|S\s*&\s*P\s*500|NASDAQ|MSCI|TOPIX|日経\s*225|\bequit(?:y|ies)\b|\bstocks?\b/i.test(label) ||
-        asset.type === '米国株・ETF' || asset.type === '持株会') return 'stock';
+    if (asset.type === '持株会') return 'stock';
+    const category = asset.typeLabel && asset.typeLabel !== '米国株・ETF' && classFromLabel(asset.typeLabel);
+    if (category) return category;
+    if (bondSymbols.has(asset.symbol)) return 'bond';
+    const instrument = classFromLabel([asset.name,asset.portfolioGroup].filter(Boolean).join(' '));
+    if (instrument) return instrument;
+    if (asset.type === '米国株・ETF') return 'stock';
     return 'cash';
+  }
+
+  function classFor(asset, overrides) {
+    return Object.hasOwn(overrides,asset.id) ? overrides[asset.id] : classify(asset);
   }
 
   function startingValue(row, recordedHistory, allHistory) {
@@ -82,7 +96,7 @@ globalThis.AssetForecast = (() => {
     for (const row of entries) {
       const value = valueFor(row);
       if (!Number.isFinite(value)) continue;
-      const key = Object.hasOwn(settings.overrides,row.id) ? settings.overrides[row.id] : classify(row);
+      const key = classFor(row,settings.overrides);
       totals[key] += value;
       count++;
     }
@@ -91,5 +105,5 @@ globalThis.AssetForecast = (() => {
     return {value:count ? Math.round(total) : null,partial:count > 0 && count < entries.length,reached:years === 0};
   }
 
-  return {defaults,labels,earliestBirthday,rateLimit,maxAge,validate,yearsUntilAge,classify,startingValue,calculate};
+  return {defaults,labels,earliestBirthday,rateLimit,maxAge,validate,yearsUntilAge,classify,classFor,startingValue,calculate};
 })();
