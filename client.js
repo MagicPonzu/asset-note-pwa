@@ -20,7 +20,7 @@ const money=n=>{if(n===null||n===undefined)return '未入力';const formatted=n.
 const signed=n=>(n>=0?'＋':'−')+money(Math.abs(n));
 const rate=n=>n===null?'—':(n>=0?'＋':'−')+Math.abs(n).toFixed(2)+'%';
 const formatUnit = (text,tag='span') => esc(text).replace(/(万円|円|[%％])$/,part=>
- `<${tag} class="finance-unit">${part==='%'?'％':part}</${tag}>`);
+ `<${tag} class="finance-unit">&#160;${part==='%'?'％':part}</${tag}>`);
 const moneyView = n=>formatUnit(money(n));
 const signedView = n=>formatUnit(signed(n));
 const rateView = n=>formatUnit(rate(n));
