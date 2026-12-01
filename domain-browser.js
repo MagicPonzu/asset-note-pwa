@@ -98,15 +98,22 @@ function change(current,action,now=new Date().toISOString()){
  delete a.hidden;a.endMonth=p.endMonth||'';detail=a.id;
  }else if(action.type==='deleteAsset'){
  const a=next.assets.find(a=>a.id===p.id);if(!a)fail('資産がありません。');if(Object.values(next.records).some(r=>r.entries.some(e=>e.id===p.id))||(a.bases||[]).length||(a.plans||[]).length)fail('記録・設定がある資産は削除できません。管理終了月を設定してください。');next.assets=next.assets.filter(a=>a.id!==p.id);detail=p.id;
+ }else if(action.type==='reorderChoices'){
+  const {category,names}=p;
+  if(!['institution','type','account'].includes(category)||!Array.isArray(names))fail('選択肢の順番を確認してください。');
+  next.choices=structuredClone(Choices.get(next));
+  const rows=next.choices[category];
+  const visible=new Map(rows.filter(row=>!row.hidden).map(row=>[row.name,row]));
+  if(names.length!==visible.size||new Set(names).size!==names.length||names.some(name=>!visible.has(name))){
+   fail('選択肢が変更されました。画面を開き直してください。',409);
+  }
+  let index=0;
+  next.choices[category]=rows.map(row=>row.hidden?row:visible.get(names[index++]));
+  detail=category;
  }else if(action.type==='updateChoice'){
-  const {category,operation}=p;if(!['institution','type','account'].includes(category)||!['add','hide','show','delete','top','up','down'].includes(operation))fail('選択肢の操作が不正です。');const name=text(p.name,'選択肢');next.choices=structuredClone(Choices.get(next));const list=next.choices[category],i=list.findIndex(v=>v.name===name);if(operation==='add'){if(i!==-1)fail('同じ名前の選択肢があります。');if(category==='type'&&!types.includes(p.kind))fail('集計上の扱いを選択してください。');const item={name,hidden:false,...(category==='type'?{kind:p.kind}:{})};
+  const {category,operation}=p;if(!['institution','type','account'].includes(category)||!['add','hide','show','delete'].includes(operation))fail('選択肢の操作が不正です。');const name=text(p.name,'選択肢');next.choices=structuredClone(Choices.get(next));const list=next.choices[category],i=list.findIndex(v=>v.name===name);if(operation==='add'){if(i!==-1)fail('同じ名前の選択肢があります。');if(category==='type'&&!types.includes(p.kind))fail('集計上の扱いを選択してください。');const item={name,hidden:false,...(category==='type'?{kind:p.kind}:{})};
    if(category==='institution'&&Object.hasOwn(Choices.institutionGroups,p.section))item.section=p.section;
-   list.push(item);}else{if(i===-1)fail('選択肢がありません。');if(['top','up','down'].includes(operation)){
-    const shown=list.map((row,index)=>row.hidden?-1:index).filter(index=>index>=0);
-    const position=shown.indexOf(i);
-    const target=shown[operation==='top'?0:position+(operation==='up'?-1:1)];
-    if(position>=0&&target!==undefined&&target!==i)list.splice(target,0,...list.splice(i,1));
-   }else if(operation==='delete'&&category==='type'&&name==='確定拠出年金')list[i].hidden=true;else if(operation==='delete')list.splice(i,1);else list[i].hidden=operation==='hide';}detail=category+':'+name;
+   list.push(item);}else{if(i===-1)fail('選択肢がありません。');if(operation==='delete'&&category==='type'&&name==='確定拠出年金')list[i].hidden=true;else if(operation==='delete')list.splice(i,1);else list[i].hidden=operation==='hide';}detail=category+':'+name;
  }else if(action.type==='restore') {
   validate(p.data);next.assets=structuredClone(p.data.assets);next.records=structuredClone(p.data.records);if(p.data.choices)next.choices=structuredClone(p.data.choices);else delete next.choices;detail='backup';
  }else fail('未対応の操作です。');

@@ -207,9 +207,6 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 #asset-app .balance-row .asset-name { min-width: 0; overflow-wrap: anywhere; }
 #asset-app .balance-row .asset-amount { text-align: right; }
 #asset-app .choice-row { flex-wrap: wrap; gap: 2px 8px; }
-#asset-app .choice-position { flex-basis: 100%; display: flex; align-items: center; gap: 6px; padding-left: 29px; }
-#asset-app .choice-position > small { margin-right: auto; }
-#asset-app .choice-position > .choice-order { min-height: 34px; min-width: 34px; padding: 3px 7px; line-height: 1; }
 #asset-app [data-invest-only][hidden],#asset-app [data-cost-only][hidden] { display: none; }
 @media (max-width:660px) {
   #asset-app main { padding: 14px 13px 18px; }
@@ -265,4 +262,24 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+#asset-app .choice-reorder { margin: 0; padding: 0; list-style: none; }
+#asset-app .choice-reorder > li, .choice-drag-ghost {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 44px; padding: 0 5px 0 8px; border-top: 1px solid #e7ebef;
+  overflow-wrap: anywhere;
+}
+#asset-app .choice-reorder > li:first-child { border-top: 0; }
+#asset-app button[data-order-grip], .choice-drag-ghost button[data-order-grip] {
+  display: inline-grid; place-items: center; flex: 0 0 44px; width: 44px; min-height: 44px;
+  touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  color: #4d6878; border: 0; padding: 0; background: transparent; cursor: grab;
+}
+#asset-app .choice-reorder > li.is-dragging { opacity: .32; background: var(--pale); }
+#asset-app .choice-reorder > li.is-keyboard-moving { background: var(--pale); }
+.choice-drag-ghost {
+  background: #fff; color: #183044; border: 1px solid #c4d9e5; border-radius: 8px;
+  box-sizing: border-box; position: fixed; z-index: 100; pointer-events: none;
+  box-shadow: 0 5px 18px #17304530; font: inherit; opacity: .95;
 }

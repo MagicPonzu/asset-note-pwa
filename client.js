@@ -25,7 +25,7 @@ function notify(s){clearTimeout(noticeTimer);const el=document.getElementById('m
 function parse(raw,decimal=false){const s=String(raw??'').normalize('NFKC').trim();if(!s)return null;const re=decimal?/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,8})?$/:/^(?:\d+|\d{1,3}(?:,\d{3})+)$/;if(!re.test(s))throw Error(decimal?'数量は0以上の数値を入力してください。':'金額は0以上の整数を入力してください。');const n=Number(s.replaceAll(',',''));if(!Number.isFinite(n)||n>1e12)throw Error('1兆以下の値を入力してください。');return n;}
 function summary(r){let total=0,cost=0,profit=0,missing=0,unknown=0,points=0,employee=false;for(const e of r.entries){if(e.value===null){missing++;continue;}total+=e.value;if(e.type==='ポイント')points+=e.value;if(tracksCost(e)){employee ||= e.type==='持株会';if(e.cost===null)unknown++;else{cost+=e.cost;profit+=e.value-e.cost;}}}return {total,cost,profit,missing,unknown,points,employee,rate:cost>0?profit/cost*100:null};}
 function prepareAssetUpdate(){
- if(!state || busy)return false;
+ if(!state || busy || content.querySelector('.choice-reorder .is-dragging, .choice-reorder .is-keyboard-moving'))return false;
  const sensitive = [...content.querySelectorAll('input[type="file"], input[type="password"]')];
  if(sensitive.some(input=>input.files?.length || input.value))return false;
  const addForm = content.querySelector('[data-add]');
@@ -277,18 +277,30 @@ function backupPanel(){
  </div>`;
 }
 function choiceRows(key,list){
- const visible=AssetChoices.visible(state,key);
  return list.map(v=>{
-  const index=visible.indexOf(v.name);
-  const order=(operation,label,icon)=>`<button type="button" class="choice-order" data-choice-operation="${operation}" data-category="${key}" data-choice-name="${esc(v.name)}" aria-label="${esc(v.name)}を${label}" title="${label}">${icon}</button>`;
   const operation=v.suggested?'add':v.hidden?'show':'hide';
   return `<div class="choice-row"><label class="choice-toggle">
    <input type="checkbox" data-choice-toggle data-category="${key}" data-choice-operation="${operation}" data-choice-name="${esc(v.name)}" ${v.hidden?'':'checked'}>
    <span>${esc(v.name)}${key==='type'&&v.kind!==v.name?`<small>${esc(v.kind)}</small>`:''}</span>
    </label>${v.suggested?'':`<button type="button" class="choice-delete" data-choice-operation="delete" data-category="${key}" data-choice-name="${esc(v.name)}" aria-label="${esc(v.name)}を選択肢から削除">削除</button>`}
-   ${index<0?'':`<div class="choice-position"><small>${index+1}番目</small>${index>0?order('top','先頭へ','⇈')+order('up','上へ','↑'):''}${index<visible.length-1?order('down','下へ','↓'):''}</div>`}
   </div>`;
  }).join('');
+}
+function visibleChoiceOrder(key){
+ const items=AssetChoices.visible(state,key);
+ const grip='<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="9" cy="5" r="1.5"/><circle cx="15" cy="5" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="15" cy="19" r="1.5"/></svg>';
+ const list=items.length?`<ol class="choice-reorder" data-order-category="${key}">${items.map(name=>
+  `<li data-choice-order-name="${esc(name)}"><span>${esc(name)}</span><button type="button" data-order-grip aria-pressed="false" aria-label="${esc(name)}の表示順を変更">${grip}</button></li>`
+ ).join('')}</ol>`:'<p class="note">表示中の選択肢はありません。</p>';
+ return settingsSection('order-'+key,'表示順',
+  list+help('並べ替えの操作','スマホでは点の持ち手を長押しして移動します。パソコンでは持ち手をドラッグします。キーボードではスペースで選び、上下キーで移動し、もう一度スペースで確定します。'),
+  'settings-subsection');
+}
+async function saveVisibleChoiceOrder(category,names){
+ if(!await action('reorderChoices',{category,names}))return false;
+ render();
+ notify('順番を保存しました。');
+ return true;
 }
 function choicePanel(key,choices){
  const institutions=key==='institution';
@@ -301,14 +313,14 @@ function choicePanel(key,choices){
   ${institutions?'<label>分類<select name="section">'+customGroupOptions+'</select></label>':''}
   <button class="primary">追加</button><p class="error" data-error role="alert"></p>
  </form>`;
- if(!institutions)return addForm+'<div class="choice-list">'+choiceRows(key,choices)+'</div>';
+ if(!institutions)return visibleChoiceOrder(key)+addForm+'<div class="choice-list">'+choiceRows(key,choices)+'</div>';
  const names=new Set(choices.map(choice=>choice.name));
  const all=[...choices,...Object.values(groups).flat().filter(name=>!names.has(name)).map(name=>({name,hidden:true,suggested:true}))];
  const grouped=Object.entries(groups).map(([label],index)=>{
   const rows=all.filter(v=>(Object.hasOwn(groups,v.section)?v.section:AssetChoices.institutionGroup(v.name))===label);
   return settingsSection('bank-'+index,`${label} <small>${rows.filter(row=>!row.hidden).length}/${rows.length}</small>`,choiceRows(key,rows),'settings-subsection');
  }).join('');
- return `<p class="note">チェックした候補がプルダウンに表示されます。</p>${grouped}${settingsSection('custom-bank','金融機関・サービスの追加',addForm,'settings-subsection')}`;
+ return `${visibleChoiceOrder(key)}<p class="note">チェックした候補がプルダウンに表示されます。</p>${grouped}${settingsSection('custom-bank','金融機関・サービスの追加',addForm,'settings-subsection')}`;
 }
 function settings(){
  const choices=AssetChoices.get(state);
@@ -411,7 +423,7 @@ root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b
   }
   return;
  }
- if(b.hasAttribute('data-local-export')){try{await AssetLocal.download();}catch(error){notify(error.message);}}else if(b.dataset.choiceOperation){if(await action('updateChoice',{category:b.dataset.category,operation:b.dataset.choiceOperation,name:b.dataset.choiceName})){render();if(['top','up','down'].includes(b.dataset.choiceOperation)){notify('順番を保存しました。');return;}notify(b.dataset.choiceOperation==='delete'?'選択肢を削除しました。':b.dataset.choiceOperation==='hide'?'選択肢を非表示にしました。':'選択肢を表示しました。');}}else if(b.dataset.trendToggle){const key=b.dataset.trendToggle;toggleTrend(key);}else if(b.dataset.trendMonth){trendMonth=b.dataset.trendMonth;render();}else if(b.hasAttribute('data-toggle-pension')){includePension=!includePension;try{localStorage.setItem(preferenceKey('include-pension'),includePension?'1':'0');}catch{}render();}else if(b.hasAttribute('data-refresh-live')){refreshLive();}else if(b.hasAttribute('data-hide-amounts')){hiddenAmounts=!hiddenAmounts;try{localStorage.setItem(preferenceKey('hide-amounts'),hiddenAmounts?'1':'0');}catch{}render();}else if(b.dataset.planAsset){selected=b.dataset.planAsset;nav('recurring');}else if(b.hasAttribute('data-delete')){if(!confirm('この誤登録の資産を削除しますか？記録がある場合は削除できません。'))return;if(await action('deleteAsset',{id:selected})){selected='';nav('portfolio');}}else if(b.dataset.balance){selected=b.dataset.balance;balanceDate=b.dataset.balanceDate||'';nav('balance');}else if(b.dataset.page){if(b.dataset.settingsOpen)openSettings.add(b.dataset.settingsOpen);nav(b.dataset.page);}else if(b.dataset.asset){selected=b.dataset.asset;nav('detail');}});
+ if(b.hasAttribute('data-local-export')){try{await AssetLocal.download();}catch(error){notify(error.message);}}else if(b.dataset.choiceOperation){if(await action('updateChoice',{category:b.dataset.category,operation:b.dataset.choiceOperation,name:b.dataset.choiceName})){render();notify(b.dataset.choiceOperation==='delete'?'選択肢を削除しました。':b.dataset.choiceOperation==='hide'?'選択肢を非表示にしました。':'選択肢を表示しました。');}}else if(b.dataset.trendToggle){const key=b.dataset.trendToggle;toggleTrend(key);}else if(b.dataset.trendMonth){trendMonth=b.dataset.trendMonth;render();}else if(b.hasAttribute('data-toggle-pension')){includePension=!includePension;try{localStorage.setItem(preferenceKey('include-pension'),includePension?'1':'0');}catch{}render();}else if(b.hasAttribute('data-refresh-live')){refreshLive();}else if(b.hasAttribute('data-hide-amounts')){hiddenAmounts=!hiddenAmounts;try{localStorage.setItem(preferenceKey('hide-amounts'),hiddenAmounts?'1':'0');}catch{}render();}else if(b.dataset.planAsset){selected=b.dataset.planAsset;nav('recurring');}else if(b.hasAttribute('data-delete')){if(!confirm('この誤登録の資産を削除しますか？記録がある場合は削除できません。'))return;if(await action('deleteAsset',{id:selected})){selected='';nav('portfolio');}}else if(b.dataset.balance){selected=b.dataset.balance;balanceDate=b.dataset.balanceDate||'';nav('balance');}else if(b.dataset.page){if(b.dataset.settingsOpen)openSettings.add(b.dataset.settingsOpen);nav(b.dataset.page);}else if(b.dataset.asset){selected=b.dataset.asset;nav('detail');}});
 root.addEventListener('toggle',e=>{if(e.target.matches('[data-balance-group]')&&e.target.isConnected){const key=e.target.dataset.balanceGroup;e.target.open?closedBalanceGroups.delete(key):closedBalanceGroups.add(key);}else if(e.target.matches('[data-settings-section]')){if(e.target.isConnected){const id=e.target.dataset.settingsSection;e.target.open?openSettings.add(id):openSettings.delete(id);}}},true);
 function updateAssetFields(form){
  const fields=form.elements;
