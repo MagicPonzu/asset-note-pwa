@@ -5,7 +5,7 @@ const japanTime = new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'n
 const yenFormat = new Intl.NumberFormat('ja-JP');
 const dateInJapan = () => japanDate.format(new Date());
 let today = dateInJapan();
-let state=null,screen='home',selected='',busy=false,filter='all',institutionFilter='',accountFilter='',group='type';
+let state=null,screen='home',screenFrom='',selected='',busy=false,group='type';
 let hiddenAmounts=(()=>{try{return localStorage.getItem('asset-note-hide-amounts')==='1';}catch{return false;}})();
 let includePension=(()=>{try{return localStorage.getItem('asset-note-include-pension')!=='0';}catch{return true;}})();
 let portfolioMonth = '';
@@ -15,17 +15,23 @@ let isDemo=false;let resolvedSymbols={};let liveData=null,liveLoading=false,live
 const updateDraftKey = 'asset-note-mobile-update-draft'+(AssetLocal.demo?'-demo':'');
 
 let allocationItems=[],allocationSelected=null,allocationAnchor=null;
-const trendExcluded=new Set();let trendMonth='',liveSort='desc';let assetAddDraft={},settingsBack='portfolio';
+const trendExcluded=new Set();let trendMonth='',liveSort='desc';let assetAddDraft={};
 const closedBalanceGroups=new Set();
+const openInactiveGroups=new Set();
 const backupSelections=new WeakMap();
 const openQuoteDetails=new Set();
 let noticeTimer;
 const pageScroll=new Map();
 let renderedRoute='';
-let manageFocusFrame=0;
-const assetPages=new Set(['detail','balance','manage','recurring','icon']);
+let scrollFrame=0;
+const screens={
+ home:{view:home},composition:{view:composition},trend:{view:trend},settings:{view:settings},
+ add:{view:add,tab:'home'},detail:{view:detail,asset:true},balance:{view:balanceInput,asset:true},
+ manage:{view:manage,asset:true},recurring:{view:recurring,asset:true},icon:{view:iconSettings,asset:true}
+};
+const oldScreens={entry:'home',portfolio:'home',plans:'settings',backup:'settings',quoteSettings:'settings'};
+const oldSections={plans:'plans',backup:'backup',quoteSettings:'api'};
 const tracksCost = a => AssetDomain.tracksCost(a);
-const invest=type=>['米国株・ETF','投資信託','持株会'].includes(type);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>{if(n===null||n===undefined)return '未入力';const formatted=yenFormat.format(n)+'円';return hiddenAmounts?formatted.replace(/\d/g,'-'):formatted;};
 const signed=n=>(n>=0?'＋':'−')+money(Math.abs(n));
@@ -68,8 +74,8 @@ function prepareAssetUpdate(){
  if(editedForm)return false;
  try{
   sessionStorage.setItem(updateDraftKey,JSON.stringify({
-   screen,selected,portfolioMonth,balanceDate,
-   closedBalanceGroups:[...closedBalanceGroups],openSettings:[...openSettings],assetAddDraft,scroll:[...pageScroll],scrollY:window.scrollY
+   screen,screenFrom,selected,portfolioMonth,balanceDate,assetAddDraft,scroll:[...pageScroll],scrollY:window.scrollY,
+   closedBalanceGroups:[...closedBalanceGroups],openInactiveGroups:[...openInactiveGroups],openSettings:[...openSettings]
   }));
  }catch{
   if(addForm)return false;
@@ -82,15 +88,17 @@ function restoreAssetUpdate(){
   if(!raw)return;
   sessionStorage.removeItem(updateDraftKey);
   const saved=JSON.parse(raw);
-  screen=['backup','quoteSettings'].includes(saved.screen)?'settings':saved.screen==='entry'?'home':saved.screen;
-  for(const id of saved.openSettings||[])openSettings.add(id);
+  for(const id of saved.openSettings||[])openSettings.add(id==='assets'?'plans':id);
+  screen=resolveScreen(saved.screen,saved.selected);
+  screenFrom=saved.screenFrom?screenName(saved.screenFrom):'';
   portfolioMonth=saved.portfolioMonth||'';
-  balanceDate=saved.balanceDate||'';
-  selected=saved.selected;
-  assetAddDraft=saved.assetAddDraft;
+  balanceDate=screen==='balance'?saved.balanceDate||'':'';
+  selected=screens[screen].asset?saved.selected:'';
+  assetAddDraft=saved.assetAddDraft||{};
   for(const label of saved.closedBalanceGroups||[])closedBalanceGroups.add(label);
+  for(const label of saved.openInactiveGroups||[])openInactiveGroups.add(label);
   for(const [key,position] of saved.scroll||[])pageScroll.set(key,position);
-  if(Number.isFinite(saved.scrollY))pageScroll.set(routeKey(screen,selected),saved.scrollY);
+  if(screen===saved.screen&&Number.isFinite(saved.scrollY))pageScroll.set(routeKey(screen,selected),saved.scrollY);
  }catch(error){console.warn('Update draft:',error.message);}
 }
 async function load(){
@@ -194,6 +202,30 @@ function liveControls(){return liveError?'<p class="error">'+esc(liveError)+'</p
 function refreshIcon(){return '<svg viewBox="0 0 24 24" width="27" height="27" fill="currentColor" aria-hidden="true"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8S7.58 20 12 20c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>';}
 function eyeIcon(slashed){return '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>'+(slashed?'<path d="M3 21 21 3" stroke="white" stroke-width="4.5"/><path d="M3 21 21 3"/>':'')+'</svg>';}
 function totalAmount(r,total){return '<div class="amount-row"><div class="amount">'+moneyView(total)+'</div>'+('<button class="refresh-button '+(liveLoading?'spinning':'')+'" data-refresh-live aria-label="最新残高を更新" title="最新残高を更新" '+(liveLoading?'disabled':'')+'>'+refreshIcon()+'</button><small class="amount-asof">'+(liveLoading?'更新中…':'集計 '+esc(timeLabel(r.updatedAt)))+'</small>')+'</div>';}
+function balanceRow(row){
+ return `<button type="button" class="balance-row" data-asset="${row.id}" aria-label="${esc(row.name)}の詳細">
+  <span class="asset-identity">${assetLogo(row)}<span class="asset-name"><strong>${esc(row.name)}</strong><small>${esc(row.institution)}</small></span></span>
+  <span class="asset-amount"><strong>${moneyView(row.value)}</strong>${gain(row)}${row.source==='estimated'?'<small class="note">積立概算</small>':''}</span><span class="balance-chevron" aria-hidden="true">›</span>
+ </button>`;
+}
+function inactiveBalanceGroups(){
+ const groups=[
+  ['pending','管理開始前の資産',state.assets.filter(asset=>asset.startDate>today)],
+  ['ended','管理終了した資産',state.assets.filter(asset=>asset.startDate<=today&&!AssetHistory.active(asset,today))]
+ ];
+ return groups.map(([key,label,assets])=>{
+  if(!assets.length)return '';
+  const history=historyIndex();
+  const rows=assets.map(asset=>{
+   const last=history.get(asset.id)?.at(-1);
+   return balanceRow({...asset,...last,value:last?.value??null});
+  });
+  return `<details class="balance-group" data-inactive-group="${key}" ${openInactiveGroups.has(key)?'open':''}>
+   <summary><span>${label} <small>${assets.length}件</small></span></summary>
+   <div class="balance-group-rows">${rows.join('')}</div>
+  </details>`;
+ }).join('');
+}
 function liveDetails(record){
  const groups = bucketNames.map((label,index)=>{
   const entries=record.entries.filter(row=>bucket(row)===index).sort((a,b)=>{
@@ -207,15 +239,24 @@ function liveDetails(record){
   const total=entries.reduce((n,row)=>n+(row.value??0),0);
   return `<details class="balance-group" data-balance-group="${esc(label)}" ${closedBalanceGroups.has(label)?'':'open'}>
    <summary><span>${label} <small>${entries.length}件</small></span><strong>${moneyView(total)}</strong></summary>
-   <div class="balance-group-rows">${entries.map(row=>`<button type="button" class="balance-row" data-asset="${row.id}" aria-label="${esc(row.name)}の詳細">
-    <span class="asset-identity">${assetLogo(row)}<span class="asset-name"><strong>${esc(row.name)}</strong><small>${esc(row.institution)}</small></span></span>
-    <span class="asset-amount"><strong>${moneyView(row.value)}</strong>${gain(row)}${row.source==='estimated'?'<small class="note">積立概算</small>':''}</span><span class="balance-chevron" aria-hidden="true">›</span>
-   </button>`).join('')}</div></details>`;
+   <div class="balance-group-rows">${entries.map(balanceRow).join('')}</div></details>`;
  }).join('');
- return `<section class="panel live-details"><div class="row"><h3>残高の内訳</h3><select data-live-sort aria-label="残高の並び順"><option value="desc" ${liveSort==='desc'?'selected':''}>金額が高い順</option><option value="asc" ${liveSort==='asc'?'selected':''}>金額が低い順</option><option value="rate-desc" ${liveSort==='rate-desc'?'selected':''}>増加率が高い順</option><option value="rate-asc" ${liveSort==='rate-asc'?'selected':''}>増加率が低い順</option></select></div>${groups}</section>`;
+ const sort=groups?`<select data-live-sort aria-label="残高の並び順"><option value="desc" ${liveSort==='desc'?'selected':''}>金額が高い順</option><option value="asc" ${liveSort==='asc'?'selected':''}>金額が低い順</option><option value="rate-desc" ${liveSort==='rate-desc'?'selected':''}>増加率が高い順</option><option value="rate-asc" ${liveSort==='rate-asc'?'selected':''}>増加率が低い順</option></select>`:'';
+ return `<section class="panel live-details"><div class="row"><h3>残高の内訳</h3>${sort}</div>${groups}${inactiveBalanceGroups()}</section>`;
+}
+function screenName(page){
+ if(Object.hasOwn(screens,page))return page;
+ return Object.hasOwn(oldScreens,page)?oldScreens[page]:'home';
+}
+function resolveScreen(requested,assetId){
+ if(Object.hasOwn(oldSections,requested))openSettings.add(oldSections[requested]);
+ const page=screenName(requested);
+ if(!screens[page].asset)return page;
+ const asset=state.assets.find(row=>row.id===assetId);
+ return asset&&(page!=='recurring'||AssetDomain.canPlan(asset))?page:'home';
 }
 function routeKey(page,asset=''){
- return ['detail','balance','manage','recurring','icon'].includes(page)?page+':'+asset:page;
+ return screens[page].asset?page+':'+asset:page;
 }
 function rememberScroll(){
  if(renderedRoute)pageScroll.set(renderedRoute,window.scrollY);
@@ -223,15 +264,15 @@ function rememberScroll(){
 function restoreScroll(){
  const key=renderedRoute, top=pageScroll.get(key)||0;
  window.scrollTo(0,top);
- cancelAnimationFrame(manageFocusFrame);
- manageFocusFrame=requestAnimationFrame(()=>{
+ cancelAnimationFrame(scrollFrame);
+ scrollFrame=requestAnimationFrame(()=>{
   if(renderedRoute===key&&window.scrollY!==top)window.scrollTo(0,top);
  });
 }
-function writeRoute(method,from=''){
- history[method]({assetNote:{profile:isDemo?'demo':'local',page:screen,asset:selected,date:balanceDate,from}},'');
+function writeRoute(method){
+ history[method]({assetNote:{profile:isDemo?'demo':'local',page:screen,asset:selected,date:balanceDate,from:screenFrom}},'');
 }
-function nav(next,{fromHistory=false,back=false}={}){
+function nav(next,{historyRoute,back=false,replace=false}={}){
  if(!state)return;
  today=dateInJapan();
  rememberScroll();
@@ -239,32 +280,30 @@ function nav(next,{fromHistory=false,back=false}={}){
   const form=content.querySelector('[data-add]');
   if(form)assetAddDraft=Object.fromEntries(new FormData(form));
  }
- if(next==='backup'||next==='quoteSettings'){
-  openSettings.add(next==='backup'?'backup':'api');
-  next='settings';
- }
- const previous=screen;
- if(back&&history.state?.assetNote?.from===next){
+ const current=history.state?.assetNote;
+ const asset=historyRoute?historyRoute.asset||'':selected;
+ const page=resolveScreen(next,asset);
+ if(back&&current?.from&&screenName(current.from)===page){
   history.back();
   return;
  }
- if(next==='settings')settingsBack=previous==='add'?'add':'';
- screen=next;
- render();
- if(!fromHistory){
-  const previousRoute=history.state?.assetNote;
-  const sameRoute=previousRoute&&routeKey(previousRoute.page,previousRoute.asset)===renderedRoute;
-  writeRoute(sameRoute?'replaceState':'pushState',sameRoute?previousRoute.from:previous);
+ const sameRoute=current&&routeKey(screenName(current.page),current.asset)===routeKey(page,asset);
+ const from=historyRoute?historyRoute.from:sameRoute?current.from:screen;
+ screen=page;
+ screenFrom=from?screenName(from):'';
+ selected=screens[page].asset?asset:'';
+ balanceDate=page==='balance'?(historyRoute?historyRoute.date||'':balanceDate):'';
+ if(!historyRoute||historyRoute.page!==screen){
+  writeRoute(historyRoute||sameRoute||back||replace?'replaceState':'pushState');
  }
+ render();
  restoreScroll();
 }
 window.addEventListener('popstate',event=>{
  if(!state)return;
  const route=event.state?.assetNote;
  if(!route||route.profile!==(isDemo?'demo':'local'))return;
- selected=route.asset||'';
- balanceDate=route.date||'';
- nav(route.page,{fromHistory:true});
+ nav(route.page,{historyRoute:route});
 });
 function securityName(e){const a=state.assets.find(a=>a.id===e.id)||e;if(a.portfolioGroup)return a.portfolioGroup;const symbol=(a.symbol||'').toUpperCase(),name=a.name.normalize('NFKC').replace(/\s/g,'');if(symbol==='4307.T')return '野村総合研究所（NRI）';if(symbol==='89311239')return 'iシェアーズ・インド株式';if(symbol==='03311187')return 'S&P500';if(symbol==='NVDA'||/NVDA|NVIDIA|エヌビディア/i.test(name))return 'NVIDIA';if(symbol==='VOO'||/S[&＆]?P500|S&P500|S&P\uFF15\uFF10\uFF10|VOO/i.test(name))return 'S&P500';if(symbol==='AAPL'||/AAPL|アップル|Apple/i.test(name))return 'Apple';if(symbol==='MSFT'||/MSFT|マイクロソフト|Microsoft/i.test(name))return 'Microsoft';if(symbol==='COST'||/COST|コストコ|Costco/i.test(name))return 'Costco';return symbol||a.name;}
 function allocationClass(e){if(bucket(e)===3)return '確定拠出年金';if(AssetDomain.hasUnits(e))return '株式';return ['現金・預金','ポイント'].includes(e.type)?'現金':'その他';}
@@ -321,7 +360,7 @@ function forecastSummary(entries){
  return `<p class="forecast-summary"><span>${label}<small>${caption}</small></span><strong>${result.value===null?(entries.length?'残高未入力':'対象資産なし'):moneyView(result.value)}</strong></p>`;
 }
 function home(){
- if (!state.assets.length) return `<div class="stack"><h2>資産残高</h2><div class="panel"><p>最初の資産を登録するか、バックアップから復元できます。</p><div class="actions"><button class="primary" data-page="add">最初の資産を追加</button><button data-page="backup">バックアップを読み込む</button></div></div></div>`;
+ if (!state.assets.length) return `<div class="stack"><h2>資産残高</h2><div class="panel"><p>最初の資産を登録するか、バックアップから復元できます。</p><div class="actions"><button class="primary" data-page="add">最初の資産を追加</button><button data-page="settings" data-settings-open="backup">バックアップを読み込む</button></div></div></div>`;
  const r = currentBalances();
  const included = homeRecord(r).entries;
  const total = summarize(included);
@@ -464,7 +503,6 @@ const ticks=Array.from({length:5},(_,i)=>{const v=max*i/4,yy=y(v);return '<line 
 return '<section class="panel monthly-trend"><div class="row"><h3>総資産の月次推移</h3><span class="note">毎月1日・入出金を含む</span></div><div class="trend-legend" aria-label="推移の表示分類">'+categories.map(k=>'<button type="button" data-trend-toggle="'+k+'" aria-pressed="'+!trendExcluded.has(k)+'"><i style="background:'+colors[k]+'"></i>'+k+'</button>').join('')+'</div><svg class="trend-area" viewBox="0 0 '+W+' '+H+'" role="group" aria-label="月次資産の積み上げ推移グラフ">'+ticks+areas+points+'</svg>'+(!active.length?'<p class="note">表示する分類を選んでください。</p>':'')+'<div class="trend-detail"><div class="row"><select data-trend-select aria-label="推移の詳細月">'+rows.map(r=>'<option value="'+r.month+'" '+(r.month===trendMonth?'selected':'')+'>'+r.month.replace('-','年')+'月</option>').join('')+'</select><strong>'+moneyView(total(selected))+'</strong></div><dl>'+active.map(k=>'<div><dt><i style="background:'+colors[k]+'"></i>'+k+'</dt><dd>'+moneyView(selected.values[k])+'</dd></div>').join('')+'</dl>'+(selected.entries.some(row=>active.includes(allocationClass(row))&&row.value===null)?'<p class="note">記録のない資産を除いた小計です。</p>':'')+'<details><summary>集計に使った記録</summary>'+observationList({entries:selected.entries.filter(row=>active.includes(allocationClass(row)))})+'</details></div></section>';}
 function bucket(a){if(AssetChoices.isPension(a))return 3;if(a.type==='現金・預金')return 0;if(AssetDomain.hasUnits(a))return 1;if(a.type==='ポイント')return 2;return 4;}
 const bucketNames=['現預金','株式・投資信託','ポイント','確定拠出年金','その他'];
-function grouped(items,value,draw,direction='desc'){return bucketNames.map((name,i)=>{const rows=items.filter(a=>bucket(a)===i).sort((a,b)=>{const av=value(a),bv=value(b);if(av==null)return bv==null?a.name.localeCompare(b.name,'ja'):1;if(bv==null)return -1;return (direction==='asc'?av-bv:bv-av)||a.name.localeCompare(b.name,'ja');});return rows.length?'<section class="asset-group"><h3 class="section-title">'+name+'<span>'+rows.length+'</span></h3><div class="asset-list">'+rows.map(draw).join('')+'</div></section>':'';}).join('');}
 function returnRate(row){return row&&tracksCost(row)&&Number.isFinite(row.value)&&Number.isFinite(row.cost)&&row.cost>0?(row.value-row.cost)/row.cost*100:null;}
 function gain(e,label=''){return e&&tracksCost(e)&&e.value!==null&&e.cost!==null&&Number.isFinite(e.cost)?'<small class="'+(e.value-e.cost>=0?'up':'down')+'">'+esc(label)+signedView(e.value-e.cost)+' <span>'+rateView(e.cost>0?(e.value-e.cost)/e.cost*100:null)+'</span></small>':'';}
 function assetLogo(asset,icon=AssetLogos.resolve(asset,resolvedSymbols[asset.id])){
@@ -475,7 +513,6 @@ function assetLogo(asset,icon=AssetLogos.resolve(asset,resolvedSymbols[asset.id]
 }
 function iconSettings(){
  const asset=state.assets.find(row=>row.id===selected);
- if(!asset)return portfolio();
  const active=asset.logoOverride||'';
  function option(id,label,preview=id){
   return `<button type="button" class="asset-icon-option" data-asset-icon="${esc(id)}" aria-pressed="${active===id}">
@@ -490,8 +527,14 @@ function iconSettings(){
   </div></details>`).join('')}
  </div>`;
 }
-function portfolio(){const list=state.assets.filter(a=>(filter==='all'||typeLabel(a)===filter)&&(!institutionFilter||a.institution===institutionFilter)&&(!accountFilter||a.account===accountFilter));const history=historyIndex();const entry=a=>history.get(a.id)?.at(-1);return `<div class="stack"><h2>資産の管理</h2><div class="row"><button data-page="plans">毎月の積立を設定</button></div><details class="filter-panel"><summary>絞り込み</summary><div class="filters"><label>種類<select data-filter><option value="all">すべて</option>${options([...new Set(state.assets.map(typeLabel))],filter)}</select></label><label>金融機関<select data-institution><option value="">すべて</option>${options([...new Set(state.assets.map(a=>a.institution))],institutionFilter)}</select></label><label>口座<select data-account><option value="">すべて</option>${options([...new Set(state.assets.map(a=>a.account))],accountFilter)}</select></label></div></details>${grouped(list,a=>entry(a)?.value,a=>{const latest=entry(a),e=latest?{...a,...latest}:null;return '<div class="asset-card"><button class="asset-item" data-asset="'+a.id+'"><span class="asset-identity">'+assetLogo(a)+'<span class="asset-name"><strong>'+esc(a.name)+'</strong><small>'+esc(a.institution)+(['現金・預金','ポイント'].includes(a.type)?'':' · '+esc(a.account))+'</small></span></span><span class="asset-amount"><strong>'+(e?moneyView(e.value):'未登録')+'</strong>'+gain(e)+(e?.source==='estimated'?'<small>概算</small>':'')+'</span></button>'+'</div>';})||'<p class="muted">対象の資産はありません。</p>'}<div class="portfolio-actions"><button class="primary" data-page="add">資産を追加</button></div></div>`;}
-function plans(){return `<div class="stack"><h2>毎月の積立</h2>${state.assets.filter(a=>AssetDomain.canPlan(a)&&!a.endMonth).map(a=>'<button class="asset-item" data-plan-asset="'+a.id+'"><span><strong>'+esc(a.name)+'</strong><small>'+esc(a.institution)+' · '+esc(a.account)+'</small></span><span>'+((a.plans||[]).length?'設定済み':'設定する')+'</span></button>').join('')||'<p>先に投資資産を追加してください。</p>'}</div>`;}
+function planSettings(){
+ const candidates=state.assets.filter(asset=>AssetDomain.canPlan(asset)&&!asset.endMonth);
+ if(!candidates.length)return '<p class="muted">積立を設定できる資産がありません。</p>';
+ return `<div class="plan-settings-list">${candidates.map(asset=>`<button type="button" class="asset-item" data-plan-asset="${asset.id}">
+  <span><strong>${esc(asset.name)}</strong><small>${esc(asset.institution)} · ${esc(asset.account)}</small></span>
+  <span>${asset.plans?.length?'設定済み':'設定する'}</span>
+ </button>`).join('')}</div>`;
+}
 
 function choiceOptions(category,selected){const values=AssetChoices.visible(state,category,selected);return '<option value="">選択してください</option>'+options(values,selected);}
 function typeLabel(a){return a.typeLabel||a.type;}
@@ -609,14 +652,14 @@ function choicePanel(key,choices){
 function settings(){
  const choices=AssetChoices.get(state);
  const choiceHelp=help('選択肢と登録済みの資産','表示を切り替えたり選択肢を削除したりしても、登録済みの資産には元の名称が残ります。');
- return `<div class="stack settings-page"><div class="row"><h2>設定</h2>${settingsBack==='add'?'<button data-page="add" data-back>資産の追加へ戻る</button>':''}</div>
+ return `<div class="stack settings-page"><div class="row"><h2>設定</h2>${screenFrom==='add'?'<button data-page="add" data-back>資産の追加へ戻る</button>':''}</div>
   ${settingsSection('forecast','将来の資産予測',forecastPanel())}
   ${settingsSection('api','API管理',isDemo?'<p>デモモードでは架空の残高を表示します。</p>':apiPanel())}
   ${settingsSection('institution','金融機関・サービスの選択肢を編集',choicePanel('institution',choices.institution)+choiceHelp)}
   ${settingsSection('type','資産種類の選択肢を編集',choicePanel('type',choices.type)+choiceHelp)}
   ${settingsSection('account','口座区分の選択肢を編集',choicePanel('account',choices.account)+choiceHelp)}
   ${settingsSection('backup','バックアップ・復元',isDemo?'<p>通常のデータに戻すと、バックアップを使えます。</p>':backupPanel())}
-  ${settingsSection('assets','登録資産の管理',`<div class="actions"><button data-page="portfolio">資産の管理</button><button data-page="plans">積立設定</button></div>`)}
+  ${settingsSection('plans','積立設定',planSettings())}
   ${settingsSection('about','アプリの仕組み・データ保存',`<dl class="settings-about">
    <div><dt>端末内の保存</dt><dd>資産と記録は、この端末のブラウザ内（IndexedDB）に保存します。端末間の移行にはバックアップを使います。サイトデータを消去すると、端末の記録も消えます。</dd></div>
    <div><dt>オフライン利用</dt><dd>初回のオンライン起動後は、通信がなくても残高の入力・確認ができます。アプリはオンライン時に自動更新します。</dd></div>
@@ -626,10 +669,9 @@ function settings(){
   <div class="demo-switch"><button type="button" data-demo-switch>${isDemo?'自分のデータに戻す':'デモ用データに切り替え'}</button></div>
  </div>`;
 }
-function add(){return `<div class="stack"><h2>資産を追加</h2><form class="panel" data-add><div class="form-grid"><label>資産名<input name="name" required maxlength="80" placeholder="例：普通預金、VOO"></label><label>金融機関・サービス<select name="institution" required>${choiceOptions('institution')}</select></label><label>資産種類<select name="typeLabel" aria-label="資産種類" required>${choiceOptions('type')}</select></label><label>口座区分<select name="account" required>${choiceOptions('account')}</select></label><label>元の通貨<select name="currency"><option value="JPY">日本円</option><option value="USD">米ドル</option><option value="OTHER">その他</option></select></label><label>管理開始日<input name="startDate" type="date" required value="${today}"></label><label data-invest-only hidden>銘柄・投信コード（任意）<input name="symbol" maxlength="15" disabled placeholder="例：AAPL、7203"></label><label data-invest-only hidden>保有数量（任意）<input name="quantity" disabled inputmode="decimal" placeholder="不明なら空欄"></label><label data-cost-only hidden>元本（円・任意）<input name="cost" disabled inputmode="numeric" placeholder="不明なら空欄"></label></div><label>管理開始日時点の評価額（円・任意）<input name="value" inputmode="numeric" placeholder="不明なら空欄"></label><p class="note"><button type="button" class="text-button" data-page="settings" data-settings-open="institution">選択肢の設定</button></p><p class="error" data-error role="alert"></p><div class="actions"><button class="primary" type="submit">資産を保存</button><button type="button" data-page="portfolio" data-back>一覧に戻る</button></div></form></div>`;}
+function add(){return `<div class="stack"><h2>資産を追加</h2><form class="panel" data-add><div class="form-grid"><label>資産名<input name="name" required maxlength="80" placeholder="例：普通預金、VOO"></label><label>金融機関・サービス<select name="institution" required>${choiceOptions('institution')}</select></label><label>資産種類<select name="typeLabel" aria-label="資産種類" required>${choiceOptions('type')}</select></label><label>口座区分<select name="account" required>${choiceOptions('account')}</select></label><label>元の通貨<select name="currency"><option value="JPY">日本円</option><option value="USD">米ドル</option><option value="OTHER">その他</option></select></label><label>管理開始日<input name="startDate" type="date" required value="${today}"></label><label data-invest-only hidden>銘柄・投信コード（任意）<input name="symbol" maxlength="15" disabled placeholder="例：AAPL、7203"></label><label data-invest-only hidden>保有数量（任意）<input name="quantity" disabled inputmode="decimal" placeholder="不明なら空欄"></label><label data-cost-only hidden>元本（円・任意）<input name="cost" disabled inputmode="numeric" placeholder="不明なら空欄"></label></div><label>管理開始日時点の評価額（円・任意）<input name="value" inputmode="numeric" placeholder="不明なら空欄"></label><p class="note"><button type="button" class="text-button" data-page="settings" data-settings-open="institution">選択肢の設定</button></p><p class="error" data-error role="alert"></p><div class="actions"><button class="primary" type="submit">資産を保存</button><button type="button" data-page="home" data-back>資産残高に戻る</button></div></form></div>`;}
 function recurring(){
  const a=state.assets.find(asset=>asset.id===selected);
- if(!a||!AssetDomain.canPlan(a))return plans();
  const pension=AssetChoices.isPension(a);
  const settings=[...(a.plans||[])].sort((a,b)=>a.month.localeCompare(b.month));
  const p=settings.at(-1);
@@ -639,7 +681,8 @@ function recurring(){
  const projection=AssetProjection.project(base,today);
  const futureDate=new Date(Date.parse(today+'T00:00:00Z')+70*86400000).toISOString().slice(0,10);
  const next=AssetProjection.project(base,futureDate).events.find(event=>event.date>today);
- return `<div class="stack"><div><button data-page="detail" data-back>資産詳細に戻る</button></div>
+ const returnToSettings=screenFrom==='settings';
+ return `<div class="stack"><div><button data-page="${returnToSettings?'settings':'detail'}" data-back>${returnToSettings?'設定に戻る':'資産詳細に戻る'}</button></div>
   <h2>${esc(a.name)}の積立設定</h2>
   <form class="panel stack" data-plan>
    <div class="form-grid">
@@ -666,7 +709,6 @@ function recurring(){
 function manage(){const a=state.assets.find(a=>a.id===selected);return `<div class="stack"><button data-page="detail" data-back>詳細に戻る</button><h2>資産情報の編集</h2><form class="panel" data-manage><div class="form-grid"><label>資産名<input name="name" required maxlength="80" value="${esc(a.name)}"></label><label>金融機関<select name="institution" required>${choiceOptions('institution',a.institution)}</select></label><label>資産種類<select name="typeLabel" aria-label="資産種類" required>${choiceOptions('type',typeLabel(a))}</select></label><label>口座区分<select name="account" required>${choiceOptions('account',a.account)}</select></label><label data-invest-only>銘柄グループ（任意）<input name="portfolioGroup" maxlength="80" value="${esc(a.portfolioGroup||'')}" placeholder="例：S&P500、NVIDIA"></label><label data-invest-only>銘柄・投資信託コード（任意）<input name="symbol" maxlength="15" value="${esc(a.symbol||resolvedSymbols[a.id]||'')}" placeholder="VOO、NVDAなど"></label></div><p class="error" data-error role="alert"></p><button class="primary save-asset-info" type="submit">資産情報を保存</button></form><details class="panel delete-panel"><summary>資産を削除</summary><p class="note">この資産の残高履歴と積立設定も削除されます。</p><button type="button" data-delete>この資産を削除</button><p class="error" data-delete-error role="alert"></p></details></div>`;}
 function detail(){
  const a=state.assets.find(asset=>asset.id===selected);
- if (!a) return portfolio();
  const rows=historyIndex().get(a.id) || [];
  const latest=rows.at(-1);
  const live=liveData?.revision===state.revision?liveData.entries.find(row=>row.id===a.id):null;
@@ -692,7 +734,6 @@ function detail(){
 let balanceDate = '';
 function balanceInput(){
  const a=state.assets.find(asset=>asset.id===selected);
- if (!a) return portfolio();
  const limit = a.endMonth ? new Date(Date.parse(a.endMonth+'-01T00:00:00Z')-86400000).toISOString().slice(0,10) : today;
  const max = limit < today ? limit : today;
  const date = balanceDate || max;
@@ -727,15 +768,27 @@ async function refreshApiStatus(){
 }
 function render(){
  if(!state)return;
- if(assetPages.has(screen)&&!state.assets.some(asset=>asset.id===selected)){
-  screen='portfolio';selected='';balanceDate='';
- }
  closeHelp();
  allocationSelected=null;allocationAnchor=null;
- const pages={home,composition,trend,portfolio,add,detail,recurring,manage,plans,settings,icon:iconSettings,balance:balanceInput};
- if(!Object.hasOwn(pages,screen))screen='home';
  renderedRoute=routeKey(screen,selected);
- content.innerHTML=pages[screen]();if(screen==='settings')refreshApiStatus();if(screen==='add'){const form=content.querySelector('[data-add]');for(const [name,value]of Object.entries(assetAddDraft)){const el=form.elements.namedItem(name);if(el&&(el.tagName!=='SELECT'||[...el.options].some(o=>o.value===value)))el.value=value;}}const assetForm=content.querySelector('[data-add],[data-manage]');if(assetForm)updateAssetFields(assetForm);root.querySelectorAll('nav button').forEach(b=>{const selected=b.dataset.page===(['add','detail','recurring','manage','plans','portfolio','balance','icon'].includes(screen)?'home':screen);selected?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');});}
+ const page=screens[screen];
+ content.innerHTML=page.view();
+ if(screen==='settings')refreshApiStatus();
+ if(screen==='add'){
+  const form=content.querySelector('[data-add]');
+  for(const [name,value] of Object.entries(assetAddDraft)){
+   const field=form.elements.namedItem(name);
+   if(field&&(field.tagName!=='SELECT'||[...field.options].some(option=>option.value===value)))field.value=value;
+  }
+ }
+ const assetForm=content.querySelector('[data-add],[data-manage]');
+ if(assetForm)updateAssetFields(assetForm);
+ const activeTab=screen==='recurring'&&screenFrom==='settings'?'settings':page.asset?'home':page.tab||screen;
+ for(const button of root.querySelectorAll('nav button')){
+  if(button.dataset.page===activeTab)button.setAttribute('aria-current','page');
+  else button.removeAttribute('aria-current');
+ }
+}
 root.addEventListener('keydown',e=>{const monthTarget=e.target.closest('g[data-trend-month]');if(monthTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();trendMonth=monthTarget.dataset.trendMonth;render();return;}const target=e.target.closest('g[data-allocation-index]');if(target&&(e.key==='Enter'||e.key===' ')){e.preventDefault();const i=Number(target.dataset.allocationIndex);allocationSelected===i?closeAllocation():showAllocation(i,target);}});
 const helpBubble=document.createElement('div');
 helpBubble.id='asset-help-bubble';
@@ -821,13 +874,32 @@ root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b
   if(!asset||!confirm('「'+asset.name+'」を残高履歴と積立設定ごと削除しますか？'))return;
   if(await action('deleteAsset',{id:asset.id},error)){
    delete forecastSettings.overrides[asset.id];
-   selected='';nav('portfolio');
+   nav('home',{replace:true});
    notify('資産を削除しました。');
   }
   return;
  }
  if(b.hasAttribute('data-local-export')){try{await AssetLocal.download();}catch(error){notify(error.message);}}else if(b.dataset.choiceOperation){if(await action('updateChoice',{category:b.dataset.category,operation:b.dataset.choiceOperation,name:b.dataset.choiceName})){render();notify(b.dataset.choiceOperation==='delete'?'選択肢を削除しました。':b.dataset.choiceOperation==='hide'?'選択肢を非表示にしました。':'選択肢を表示しました。');}}else if(b.dataset.trendToggle){const key=b.dataset.trendToggle;toggleTrend(key);}else if(b.hasAttribute('data-toggle-pension')){includePension=!includePension;try{localStorage.setItem(preferenceKey('include-pension'),includePension?'1':'0');}catch{}render();}else if(b.hasAttribute('data-refresh-live')){refreshLive();}else if(b.hasAttribute('data-hide-amounts')){hiddenAmounts=!hiddenAmounts;try{localStorage.setItem(preferenceKey('hide-amounts'),hiddenAmounts?'1':'0');}catch{}render();}else if(b.dataset.planAsset){selected=b.dataset.planAsset;nav('recurring');}else if(b.dataset.balance){selected=b.dataset.balance;balanceDate=b.dataset.balanceDate||'';nav('balance');}else if(b.dataset.page){if(b.dataset.settingsOpen)openSettings.add(b.dataset.settingsOpen);nav(b.dataset.page,{back:b.hasAttribute('data-back')});}else if(b.dataset.asset){selected=b.dataset.asset;nav('detail');}});
-root.addEventListener('toggle',e=>{if(e.target.matches('.delete-panel')&&!e.target.open){e.target.querySelector('[data-delete-error]').textContent='';}else if(e.target.matches('[data-quote-details]')&&e.target.isConnected){e.target.open?openQuoteDetails.add(selected):openQuoteDetails.delete(selected);}else if(e.target.matches('[data-balance-group]')&&e.target.isConnected){const key=e.target.dataset.balanceGroup;e.target.open?closedBalanceGroups.delete(key):closedBalanceGroups.add(key);}else if(e.target.matches('[data-settings-section]')){if(e.target.isConnected){const id=e.target.dataset.settingsSection;e.target.open?openSettings.add(id):openSettings.delete(id);}}},true);
+root.addEventListener('toggle',event=>{
+ const panel=event.target;
+ if(!panel.isConnected)return;
+ if(panel.matches('.delete-panel')){
+  if(!panel.open)panel.querySelector('[data-delete-error]').textContent='';
+  return;
+ }
+ const {balanceGroup,inactiveGroup,settingsSection}=panel.dataset;
+ if(balanceGroup){
+  if(panel.open)closedBalanceGroups.delete(balanceGroup);
+  else closedBalanceGroups.add(balanceGroup);
+  return;
+ }
+ const [items,key]=inactiveGroup?[openInactiveGroups,inactiveGroup]:
+  settingsSection?[openSettings,settingsSection]:
+  panel.matches('[data-quote-details]')?[openQuoteDetails,selected]:[];
+ if(!items)return;
+ if(panel.open)items.add(key);
+ else items.delete(key);
+},true);
 function updateAssetFields(form){
  const fields=form.elements;
  const existing=form.matches('[data-manage]')?state.assets.find(a=>a.id===selected):null;
@@ -860,7 +932,7 @@ root.addEventListener('change',async e=>{const el=e.target;
   }else el.checked=!el.checked;
   return;
  }
- if(el.matches('[data-live-sort]')){const y=window.scrollY;liveSort=el.value;render();content.querySelector('[data-live-sort]').focus({preventScroll:true});window.scrollTo({top:y,behavior:'instant'});}else if(el.matches('[data-trend-select]')){trendMonth=el.value;render();content.querySelector('[data-trend-select]').focus({preventScroll:true});}else if(el.matches('[data-filter]')){filter=el.value;render();}else if(el.matches('[data-institution]')){institutionFilter=el.value;render();}else if(el.matches('[data-account]')){accountFilter=el.value;render();}else if(el.matches('[data-portfolio-month]')){portfolioMonth=el.value;render();content.querySelector('[data-portfolio-month]').focus({preventScroll:true});}else if(el.matches('[data-balance-form] [name=date]')&&el.validity.valid){const previous=(historyIndex().get(selected)||[]).filter(row=>row.date<=el.value).at(-1);const fields=el.form.elements;for(const [name,value] of [['value',previous?.date===el.value?previous.value:null],['cost',previous?.cost],['quantity',previous?.quantity]]){const input=fields.namedItem(name);if(input&&input.value===input.defaultValue){input.defaultValue=value??'';input.value=input.defaultValue;}}}else if(el.matches('[data-group]')){group=el.value;render();content.querySelector('[data-group]').focus({preventScroll:true});}else if(el.matches('[data-backup-file]')){
+ if(el.matches('[data-live-sort]')){const y=window.scrollY;liveSort=el.value;render();content.querySelector('[data-live-sort]').focus({preventScroll:true});window.scrollTo({top:y,behavior:'instant'});}else if(el.matches('[data-trend-select]')){trendMonth=el.value;render();content.querySelector('[data-trend-select]').focus({preventScroll:true});}else if(el.matches('[data-portfolio-month]')){portfolioMonth=el.value;render();content.querySelector('[data-portfolio-month]').focus({preventScroll:true});}else if(el.matches('[data-balance-form] [name=date]')&&el.validity.valid){const previous=(historyIndex().get(selected)||[]).filter(row=>row.date<=el.value).at(-1);const fields=el.form.elements;for(const [name,value] of [['value',previous?.date===el.value?previous.value:null],['cost',previous?.cost],['quantity',previous?.quantity]]){const input=fields.namedItem(name);if(input&&input.value===input.defaultValue){input.defaultValue=value??'';input.value=input.defaultValue;}}}else if(el.matches('[data-group]')){group=el.value;render();content.querySelector('[data-group]').focus({preventScroll:true});}else if(el.matches('[data-backup-file]')){
   const form=el.form,file=el.files[0],preview=form.querySelector('[data-restore-preview]'),error=form.querySelector('[data-error]');
   backupSelections.delete(form);preview.textContent='';error.textContent='';
   if(!file)return;
@@ -926,7 +998,7 @@ root.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;const
  }if(f.matches('[data-add]')){const p=Object.fromEntries(new FormData(f));const choice=AssetChoices.get(state).type.find(v=>v.name===p.typeLabel&&!v.hidden);if(!choice)throw Error('資産種類を選択してください。');p.type=choice.kind;p.cost=tracksCost(p)?parse(p.cost):null;p.value=parse(p.value);p.quantity=parse(p.quantity,true);
  if(await action('addAsset',p)){
   closedBalanceGroups.delete(bucketNames[bucket(p)]);
-  nav('home');
+  nav('home',{replace:true});
   assetAddDraft={};
  }}else if(f.matches('[data-restore]')){const backup=backupSelections.get(f);if(!backup||backup.file!==f.querySelector('[data-backup-file]').files[0]||!f.querySelector('[data-restore-check]').checked)throw Error('確認済みのバックアップを選択してください。');if(await action('restore',{data:backup.data})){backupSelections.delete(f);nav('home');}}}catch(error){f.querySelector('[data-error]').textContent=error.message;}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&state){today=dateInJapan();if(Date.now()-lastLiveUpdate>60000)refreshLive();}});

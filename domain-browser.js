@@ -1,4 +1,4 @@
-globalThis.AssetDomain = (()=>{ const module={exports:{}}; const {project}=AssetProjection, Choices=AssetChoices, randomUUID=()=>crypto.randomUUID();
+globalThis.AssetDomain = (()=>{ const module={exports:{}}; const Choices=AssetChoices, randomUUID=()=>crypto.randomUUID();
 'use strict';
 
 
@@ -25,9 +25,6 @@ function validate(state){
  for(const [month,r]of Object.entries(state.records)){if(!monthValid(month)||!dateValid(r.asOf)||!r.asOf.startsWith(month)||typeof r.confirmed!=='boolean'||!Array.isArray(r.entries)||r.entries.length>1000||typeof r.updatedAt!=='string')fail('月次記録が不正です。');const seen=new Set();for(const e of r.entries){if(!ids.has(e.id)||seen.has(e.id))fail('月次記録の資産IDが不正です。');seen.add(e.id);money(e.value);money(e.cost);quantity(e.quantity);if(e.enteredAt!==undefined&&(typeof e.enteredAt!=='string'||!Number.isFinite(Date.parse(e.enteredAt))))fail('入力日時が不正です。');if(e.reference!==undefined&&e.reference!==null&&(typeof e.reference!=='string'||e.reference.length>500))fail('価格参照情報が不正です。');if(!['manual','estimated','market'].includes(e.source)||typeof e.name!=='string'||!types.includes(e.type))fail('評価情報が不正です。');text(e.institution,'金融機関');text(e.account,'口座');if(e.typeLabel!==undefined)text(e.typeLabel,'資産種類');if(r.confirmed&&e.value===null)fail('未入力の確定記録は読み込めません。');}if(r.confirmed&&!r.entries.length)fail('空の確定記録は読み込めません。');}
  return state;
 }
-function entry(a){return {id:a.id,name:a.name,type:a.type,...(a.typeLabel?{typeLabel:a.typeLabel}:{}),institution:a.institution,account:a.account,currency:a.currency,value:null,cost:a.cost,quantity:a.quantity,source:'manual'};}
-function pickProjection(a,date){const {value,cost,quantity,source}=project(a,date);return {value,cost,quantity,source};}
-function summary(record){let total=0,cost=0,profit=0,unknown=0,missing=0,points=0,employee=false;for(const e of record.entries){if(e.value===null){missing++;continue;}total+=e.value;if(e.type==='ポイント')points+=e.value;if(tracksCost(e)){employee ||= e.type==='持株会';if(e.cost===null)unknown++;else{cost+=e.cost;profit+=e.value-e.cost;}}}return {total,cost,profit,unknown,missing,points,employee,rate:cost>0?profit/cost*100:null};}
 function change(current,action,now=new Date().toISOString()){
  validate(current);const next=Choices.normalizeAccounts(structuredClone(current));const p=action.payload||{};let detail='';
  if(action.type==='addAsset'){
@@ -40,37 +37,7 @@ function change(current,action,now=new Date().toISOString()){
    asset.bases = [{date:asset.startDate,value,cost:asset.cost,quantity:asset.quantity,enteredAt:now}];
   }
   next.assets.push(asset);
-  for (const r of Object.values(next.records)) {
-   if (!r.confirmed && r.asOf >= asset.startDate) {
-    r.entries.push({...entry(asset),...pickProjection(asset,r.asOf)});
-   }
-  }
   detail=asset.id;
- }else if(action.type==='createMonth'){
-  if(!monthValid(p.month)||!dateValid(p.asOf)||!p.asOf.startsWith(p.month))fail('対象月と評価日を確認してください。');
-  if(next.records[p.month])fail('この月の記録はすでにあります。',409);
-  next.records[p.month]={asOf:p.asOf,confirmed:false,updatedAt:now,entries:next.assets.filter(a=>a.startDate<=p.asOf&&(!a.endMonth||p.month<a.endMonth)).map(a=>({...entry(a),...pickProjection(a,p.asOf)}))};detail=p.month;
- }else if(action.type==='saveMonth'){
-  const prior=next.records[p.month];if(!prior)fail('対象月の記録がありません。');
-  if(!dateValid(p.asOf)||!p.asOf.startsWith(p.month)||!Array.isArray(p.entries)||typeof p.confirmed!=='boolean')fail('日付・入力内容を確認してください。');
-  if(prior.confirmed&&!p.confirmed)fail('確定記録は訂正を確定するまで変更しません。');
-  const eligible=next.assets.filter(a=>a.startDate<=p.asOf&&(!a.endMonth||p.month<a.endMonth)||prior.confirmed&&prior.entries.some(e=>e.id===a.id)), supplied=new Map(p.entries.map(e=>[e.id,e]));
-  if(supplied.size!==p.entries.length||supplied.size!==eligible.length||eligible.some(a=>!supplied.has(a.id)))fail('評価日時点の資産と入力欄が一致しません。画面を再読み込みしてください。',409);
-  const entries = eligible.map(a => {
-   const data = supplied.get(a.id);
-   const old = prior.entries.find(e => e.id === a.id);
-   const value = money(data.value);
-   const cost = (tracksCost(a) || (old && tracksCost(old))) ? money(data.cost) : null;
-   const qty = quantity(data.quantity);
-   const source = ['estimated','market'].includes(data.source) ? data.source : 'manual';
-   const unchanged = old && prior.asOf === p.asOf && old.value === value &&
-    old.cost === cost && old.quantity === qty && old.source === source;
-   return {...(old || entry(a)),value,cost,quantity:qty,source,reference:data.reference||null,
-    enteredAtKind:unchanged ? old.enteredAtKind || (old.enteredAt ? 'entered' : 'saved') : 'entered',
-    enteredAt:unchanged ? old.enteredAt || prior.updatedAt : now};
-  });
-  if(p.confirmed&&(!entries.length||entries.some(e=>e.value===null)))fail('未入力の残高があります。全項目を入力してから確定してください。');
-  next.records[p.month]={asOf:p.asOf,confirmed:p.confirmed,entries,updatedAt:now};detail=p.month;
  }else if(action.type==='saveBalance'){
   const asset = next.assets.find(a => a.id === p.id);
   if (!asset) fail('資産がありません。');
@@ -85,11 +52,15 @@ function change(current,action,now=new Date().toISOString()){
    quantity:hasUnits(asset) ? quantity(p.quantity ?? null) : null,enteredAt:now};
   asset.bases = [...(asset.bases || []).filter(row => row.date !== p.date),base];
   detail = asset.id+':'+p.date;
- }else if(action.type==='setBase'||action.type==='setPlan'){
-  const a=next.assets.find(a=>a.id===p.id);if(!a||!canPlan(a))fail('積立に対応する資産を選択してください。');
-  if(action.type==='setBase'){checkBase(p.base);if(p.base.date<a.startDate)fail('管理開始日以降を指定してください。');a.bases=[...(a.bases||[]).filter(b=>b.date!==p.base.date),{date:p.base.date,value:p.base.value,cost:p.base.cost,quantity:p.base.quantity,enteredAt:now}];}
-  else{checkPlan(p.plan);if(p.plan.employerAmount>0&&!Choices.isPension(a))fail('会社拠出は確定拠出年金の資産に設定してください。');if(p.plan.month<a.startDate.slice(0,7))fail('管理開始月以降を指定してください。');a.plans=[...(a.plans||[]).filter(v=>v.month!==p.plan.month),{...p.plan}];}detail=a.id;
-  }else if(action.type==='setAssetIcon'){
+ }else if(action.type==='setPlan'){
+  const a=next.assets.find(asset=>asset.id===p.id);
+  if(!a||!canPlan(a))fail('積立に対応する資産を選択してください。');
+  checkPlan(p.plan);
+  if(p.plan.employerAmount>0&&!Choices.isPension(a))fail('会社拠出は確定拠出年金の資産に設定してください。');
+  if(p.plan.month<a.startDate.slice(0,7))fail('管理開始月以降を指定してください。');
+  a.plans=[...(a.plans||[]).filter(plan=>plan.month!==p.plan.month),{...p.plan}];
+  detail=a.id;
+ }else if(action.type==='setAssetIcon'){
   const asset=next.assets.find(row=>row.id===p.id);
   if(!asset||typeof p.icon!=='string'||!AssetLogos.canChoose(p.icon))fail('アイコンを選び直してください。');
   if(p.icon)asset.logoOverride=p.icon;
@@ -103,7 +74,7 @@ function change(current,action,now=new Date().toISOString()){
  }
  if(p.symbol!==undefined)a.symbol=String(p.symbol).toUpperCase();
  if(p.portfolioGroup!==undefined)a.portfolioGroup=String(p.portfolioGroup).trim();
- delete a.hidden;if(p.endMonth!==undefined)a.endMonth=p.endMonth||'';detail=a.id;
+ delete a.hidden;detail=a.id;
  }else if(action.type==='deleteAsset'){
   const index=next.assets.findIndex(asset=>asset.id===p.id);
   if(index<0)fail('資産がありません。');
@@ -136,7 +107,7 @@ function change(current,action,now=new Date().toISOString()){
  }else fail('未対応の操作です。');
  next.revision=current.revision+1;next.audit.push({revision:next.revision,at:now,type:action.type,target:detail});next.audit=next.audit.slice(-5000);return validate(next);
 }
-module.exports={empty,validate,change,summary,monthValid,dateValid,types,investment,tracksCost,hasUnits,canPlan};
+module.exports={empty,validate,change,tracksCost,hasUnits,canPlan};
 
 return module.exports;})();
 globalThis.AssetLive = (()=>{ const module={exports:{}}; const {project}=AssetProjection;

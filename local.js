@@ -88,7 +88,6 @@ globalThis.AssetLocal = (() => {
         const config = await settingsStore.get('quote-settings');
         return response({configured:!!config?.key});
       }
-      if (path.startsWith('/api/quote?')) return response({error:'月次記録の自動価格取得は未対応です。評価日時点の円評価額を手入力してください。'},400);
       if (path === '/api/action') {
         const input = JSON.parse(options.body);
         if (demo && input.action?.type==='restore') return response({error:'バックアップの復元は通常データで行ってください。'},400);
@@ -112,15 +111,13 @@ globalThis.AssetLocal = (() => {
         });
         return response({state});
       }
+      if (path !== '/api/state' && path !== '/api/live') return response({error:'この操作は端末版に対応していません。'},404);
       const state = await transaction('readonly', state => state);
       if (path === '/api/state') {
         const forecast = await settingsStore.get('forecast-settings');
         return response({state,version:10,profile:demo?'demo':'local',forecast,symbols:Object.fromEntries(state.assets.map(a => [a.id,AssetLive.symbolFor(a)]))});
       }
-      if (path === '/api/live') {
-        return response(await AssetLive.liveView(state,demo?null:quotes.quote));
-      }
-      return response({error:'この操作は端末版に対応していません。'}, 404);
+      return response(await AssetLive.liveView(state,demo?null:quotes.quote));
     } catch (error) {
       return response({error:error.message || '端末のデータを操作できませんでした。'}, error.status || 500);
     }
