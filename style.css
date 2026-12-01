@@ -451,3 +451,7 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
   color: #526475; background: #fff; font-size: 12px; font-weight: 650; white-space: nowrap;
 }
 #asset-app .plan-status.is-configured { border-color: #b4d9c7; color: #126043; background: #e8f5ee; }
+
+#asset-app .settings-guide { display: grid; gap: 14px; }
+#asset-app .settings-guide h3 { margin-bottom: 3px; font-size: 15px; }
+#asset-app .settings-guide p { color: var(--muted); font-size: 14px; }

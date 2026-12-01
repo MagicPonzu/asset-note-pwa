@@ -667,12 +667,12 @@ function settings(){
   ${settingsSection('account','口座区分の選択肢を編集',choicePanel('account',choices.account)+choiceHelp)}
   ${settingsSection('backup','バックアップ・復元',isDemo?'<p>通常のデータに戻すと、バックアップを使えます。</p>':backupPanel())}
   ${settingsSection('plans','積立設定',planSettings())}
-  ${settingsSection('about','アプリの仕組み・データ保存',`<dl class="settings-about">
-   <div><dt>端末内の保存</dt><dd>資産と記録は、この端末のブラウザ内（IndexedDB）に保存します。端末間の移行にはバックアップを使います。サイトデータを消去すると、端末の記録も消えます。</dd></div>
-   <div><dt>オフライン利用</dt><dd>初回のオンライン起動後は、通信がなくても残高の入力・確認ができます。アプリはオンライン時に自動更新します。</dd></div>
-   <div><dt>月初の集計</dt><dd>各資産について、毎月1日に最も近い記録日の値を採用します。同じ日数なら前の記録を使います。</dd></div>
-   <div><dt>価格取得と通信</dt><dd>価格取得には銘柄コード・通貨ペアを使用し、APIキーはAlpha Vantageに送信します。残高・元本・保有数量は端末内で扱います。APIキーはバックアップに含まれません。</dd></div>
-  </dl>`)}
+  ${settingsSection('about','アプリの仕組み・データ保存',`<div class="settings-guide">
+   <section><h3>端末内の保存</h3><p>資産と記録は、この端末のブラウザ内（IndexedDB）に保存します。端末間の移行にはバックアップを使います。サイトデータを消去すると、端末の記録も消えます。</p></section>
+   <section><h3>オフライン利用</h3><p>初回のオンライン起動後は、通信がなくても残高の入力・確認ができます。アプリはオンライン時に自動更新します。</p></section>
+   <section><h3>月初の集計</h3><p>各資産について、毎月1日に最も近い記録日の値を採用します。同じ日数なら前の記録を使います。</p></section>
+   <section><h3>価格取得と通信</h3><p>価格取得には銘柄コード・通貨ペアを使用し、APIキーはAlpha Vantageに送信します。残高・元本・保有数量は端末内で扱います。APIキーはバックアップに含まれません。</p></section>
+  </div>`)}
   <div class="demo-switch"><button type="button" data-demo-switch>${isDemo?'自分のデータに戻す':'デモ用データに切り替え'}</button></div>
  </div>`;
 }
