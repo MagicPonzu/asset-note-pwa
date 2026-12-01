@@ -530,10 +530,16 @@ function iconSettings(){
 function planSettings(){
  const candidates=state.assets.filter(asset=>AssetDomain.canPlan(asset)&&!asset.endMonth);
  if(!candidates.length)return '<p class="muted">積立を設定できる資産がありません。</p>';
- return `<div class="plan-settings-list">${candidates.map(asset=>`<button type="button" class="asset-item" data-plan-asset="${asset.id}">
-  <span><strong>${esc(asset.name)}</strong><small>${esc(asset.institution)} · ${esc(asset.account)}</small></span>
-  <span>${asset.plans?.length?'設定済み':'設定する'}</span>
- </button>`).join('')}</div>`;
+ return `<div class="plan-settings-list">${candidates.map(asset=>{
+  const configured=!!asset.plans?.length;
+  return `<button type="button" class="asset-item plan-settings-row" data-plan-asset="${asset.id}">
+   <span class="asset-name"><strong>${esc(asset.name)}</strong><small>${esc(asset.institution)} · ${esc(asset.account)}</small></span>
+   <span class="plan-settings-state">
+    <span class="plan-status${configured?' is-configured':''}">${configured?'<span aria-hidden="true">✓</span> 設定済み':'未設定'}</span>
+    <span class="balance-chevron" aria-hidden="true">›</span>
+   </span>
+  </button>`;
+ }).join('')}</div>`;
 }
 
 function choiceOptions(category,selected){const values=AssetChoices.visible(state,category,selected);return '<option value="">選択してください</option>'+options(values,selected);}
