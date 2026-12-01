@@ -216,3 +216,53 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
   #asset-app .panel { padding: 12px 13px; }
   #asset-app .stack { gap: 12px; }
 }
+
+/* Keep the balance column wide enough for a complete yen amount. */
+#asset-app .live-details > .row { gap: 6px 10px; margin-bottom: 6px; }
+#asset-app .live-details select { min-height: 40px; padding-block: 5px; }
+#asset-app .balance-group { margin-top: 5px; }
+#asset-app .balance-group > summary { min-height: 44px; padding-block: 5px; line-height: 1.25; }
+#asset-app .balance-row { min-height: 46px; padding-block: 5px; gap: 6px; }
+#asset-app .balance-row .asset-name { line-height: 1.25; }
+#asset-app .live-details .balance-row .asset-amount {
+  max-width: none;
+  min-width: 0;
+  line-height: 1.2;
+}
+#asset-app .live-details .balance-row .asset-amount > strong { white-space: nowrap; }
+#asset-app .live-details .balance-row .asset-amount small {
+  max-width: 128px;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+#asset-app .live-details .balance-row .asset-amount small span { display: inline-block; white-space: nowrap; }
+#asset-app .live-details .balance-row .asset-name small { margin-top: 2px; line-height: 1.2; }
+
+#asset-app .settings-page > .row { margin-bottom: 2px; }
+#asset-app .settings-section > summary { min-height: 44px; padding-block: 7px; }
+#asset-app .settings-body { padding-block: 7px; }
+#asset-app .settings-body .choice-row { padding-block: 5px; }
+#asset-app .settings-body .choice-row > .choice-delete { margin-block: 0; }
+#asset-app .allocation-section .allocation-chart { width: min(174px, 100%); }
+#asset-app .allocation-section .allocation-chart svg,
+#asset-app .trend-area { display: block; }
+#asset-app .allocation-section .donut-layout { gap: 4px 14px; }
+#asset-app .legend .allocation-legend { min-height: 44px; padding-block: 5px; }
+#asset-app .trend-legend { margin-block: 8px 4px; }
+#asset-app .trend-detail { margin-top: 6px; padding-top: 8px; }
+#asset-app .trend-detail dl { gap: 6px 20px; }
+@media (max-width: 660px) {
+  #asset-app .stack { gap: 10px; }
+  #asset-app .panel { padding-block: 10px; }
+  #asset-app .balance-card-header { margin-bottom: 4px; }
+}
+#asset-app .allocation-section .allocation-chart,
+#asset-app .allocation-section .allocation-chart svg { height: auto; aspect-ratio: 1; }
+#asset-app .allocation-section .allocation-chart svg { width: 100%; }
+#asset-app .live-details .balance-row .asset-name small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
