@@ -327,3 +327,26 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 #asset-app .asset-quote > summary { font-weight: 650; cursor: pointer; }
 #asset-app .asset-quote > dl,
 #asset-app .asset-quote > p { margin-top: 10px; }
+
+#asset-app [data-balance-form] .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#asset-app [data-balance-form] .form-grid > label { min-inline-size: 0; }
+#asset-app [data-balance-form] .form-grid input {
+  display: block;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+#asset-app [data-balance-form] input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+#asset-app [data-balance-form] input[type="date"]::-webkit-date-and-time-value {
+  min-width: 0;
+  text-align: left;
+}
+@media (max-width: 660px) {
+  #asset-app [data-balance-form] .form-grid { grid-template-columns: minmax(0, 1fr); }
+}
