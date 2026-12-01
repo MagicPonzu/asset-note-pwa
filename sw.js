@@ -1,6 +1,6 @@
-const version = "f3d0a1cd7bb2ca71";
+const version = "df43ff175eb15184";
 const cacheName = 'asset-note-shell-'+version;
-const files = ["./.nojekyll","./apple-touch-icon.png","./choice-order.js","./choices.js","./client.js","./demo.js","./domain-browser.js","./history.js","./icon-192.png","./icon-512.png","./icon.svg","./index.html","./local.js","./logos.js","./logos/README.md","./logos/amazon.ico","./logos/apple.ico","./logos/costco.svg","./logos/google.ico","./logos/institutions.png","./logos/jre.ico","./logos/meta.ico","./logos/microsoft.ico","./logos/mufg.ico","./logos/nissay.ico","./logos/nomura.ico","./logos/nri.ico","./logos/nvidia.ico","./logos/paypay.png","./logos/rakuten-point.ico","./logos/sbi.svg","./logos/smbc.ico","./logos/toyota.ico","./logos/vanguard.ico","./manifest.webmanifest","./projection.js","./quotes.js","./style.css","./update.js"];
+const files = ["./.nojekyll","./apple-touch-icon.png","./choice-order.js","./choices.js","./client.js","./demo.js","./domain-browser.js","./forecast.js","./history.js","./icon-192.png","./icon-512.png","./icon.svg","./index.html","./local.js","./logos.js","./logos/README.md","./logos/amazon.ico","./logos/apple.ico","./logos/costco.svg","./logos/google.ico","./logos/institutions.png","./logos/jre.ico","./logos/meta.ico","./logos/microsoft.ico","./logos/mufg.ico","./logos/nissay.ico","./logos/nomura.ico","./logos/nri.ico","./logos/nvidia.ico","./logos/paypay.png","./logos/rakuten-point.ico","./logos/sbi.svg","./logos/smbc.ico","./logos/toyota.ico","./logos/vanguard.ico","./manifest.webmanifest","./projection.js","./quotes.js","./style.css","./update.js"];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(cacheName);

@@ -333,6 +333,28 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 
 
 #asset-app .finance-unit { font-size: .82em; font-weight: inherit; }
+#asset-app .forecast-summary {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px;
+  margin-top: 8px; color: var(--muted); font-size: 13px;
+}
+#asset-app .forecast-summary strong {
+  color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+#asset-app .forecast-summary small { font-size: .9em; }
+#asset-app .forecast-setting-top { display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
+#asset-app .forecast-setting-top .choice-toggle { flex: none; }
+#asset-app .forecast-dates {
+  display: grid; grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); gap: 8px; max-width: 28rem;
+}
+#asset-app .forecast-dates input { display: block; padding-inline: 7px; margin-top: 4px; }
+#asset-app .forecast-rates { min-width: 0; border: 0; margin: 0; padding: 0; }
+#asset-app .forecast-rates legend { font-size: 14px; font-weight: 650; padding: 0; }
+#asset-app .forecast-rates > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; max-width: 28rem; }
+#asset-app .forecast-rates input { display: block; padding-inline: 7px; margin-top: 4px; }
+#asset-app .forecast-class { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,10rem); align-items: center; gap: 8px; padding-block: 5px; }
+#asset-app .forecast-class span { overflow-wrap: anywhere; }
+#asset-app .forecast-class small { display: block; }
+#asset-app .forecast-class select { margin-top: 0; }
 #asset-app [data-manage] .save-asset-info { margin-top: 14px; }
 #asset-app .asset-detail-title { display: flex; align-items: center; gap: 11px; min-width: 0; }
 #asset-app .asset-detail-title > div { min-width: 0; overflow-wrap: anywhere; }
@@ -341,28 +363,28 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 #asset-app .asset-quote > dl,
 #asset-app .asset-quote > p { margin-top: 10px; }
 
-#asset-app [data-balance-form] .form-grid {
+#asset-app .form-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-#asset-app [data-balance-form] .form-grid > label { min-inline-size: 0; }
-#asset-app [data-balance-form] .form-grid input {
+#asset-app .form-grid > label,
+#asset-app .forecast-dates > label { min-inline-size: 0; }
+#asset-app input[type="date"] {
   display: block;
   box-sizing: border-box;
   inline-size: 100%;
   min-inline-size: 0;
   max-inline-size: 100%;
-}
-#asset-app [data-balance-form] input[type="date"] {
   -webkit-appearance: none;
   appearance: none;
 }
-#asset-app [data-balance-form] input[type="date"]::-webkit-date-and-time-value {
+#asset-app input[type="date"]::-webkit-date-and-time-value {
   min-width: 0;
   text-align: left;
 }
 @media (max-width: 660px) {
-  #asset-app [data-balance-form] .form-grid { grid-template-columns: minmax(0, 1fr); }
+  #asset-app .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+#asset-app .delete-panel [data-delete] { margin-top: 8px; color: #ad2843; background: #faedf0; }
 
 #asset-app .help-bubble {
   position: fixed;

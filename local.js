@@ -51,10 +51,10 @@ globalThis.AssetLocal = (() => {
       const fail = e => { failure = e; tx.abort(); };
       try { operation(store,done,fail); } catch(e) { fail(e); }
       tx.oncomplete = () => resolve(value);
-      tx.onabort = tx.onerror = () => reject(failure || tx.error || Error('価格設定を保存できませんでした。'));
+      tx.onabort = tx.onerror = () => reject(failure || tx.error || Error('端末の設定を読み書きできませんでした。'));
     });
   }
-  const quoteStore = {
+  const settingsStore = {
     get: key => auxiliary('readonly',(store,done) => { store.get(key).onsuccess = e => done(e.target.result); }),
     set: (key,value) => auxiliary('readwrite',(store) => store.put(value,key)),
     reserve: time => auxiliary('readwrite',(store,done,fail) => {
@@ -67,18 +67,25 @@ globalThis.AssetLocal = (() => {
       };
     })
   };
-  const quotes = AssetQuotes.client(quoteStore);
+  const quotes = AssetQuotes.client(settingsStore);
   const response = (body, status = 200) => new Response(JSON.stringify(body), {status});
   async function request(path, options = {}) {
     try {
+      if (path === '/api/forecast-settings' && options.method === 'POST') {
+        let settings;
+        try { settings = AssetForecast.validate(JSON.parse(options.body)); }
+        catch (error) { return response({error:error.message},400); }
+        await settingsStore.set('forecast-settings',settings);
+        return response({settings});
+      }
       if (path === '/api/quote-settings') {
         if (demo) return options.method==='POST' ? response({error:'デモモードではAPIキーを使いません。'},400) : response({configured:false});
         if (options.method === 'POST') {
           const input = JSON.parse(options.body), key = (input.key || '').trim();
           if (!/^[A-Za-z0-9]{0,128}$/.test(key) || key.toLowerCase() === 'demo') throw Error('本人用の無料APIキーを入力してください。');
-          await quoteStore.set('quote-settings',{key});
+          await settingsStore.set('quote-settings',{key});
         }
-        const config = await quoteStore.get('quote-settings');
+        const config = await settingsStore.get('quote-settings');
         return response({configured:!!config?.key});
       }
       if (path.startsWith('/api/quote?')) return response({error:'月次記録の自動価格取得は未対応です。評価日時点の円評価額を手入力してください。'},400);
@@ -91,13 +98,24 @@ globalThis.AssetLocal = (() => {
           }
           const next = AssetDomain.change(prior, input.action);
           store.put(next, 'portfolio');
+          if (input.action.type === 'deleteAsset') {
+            const read = store.get('forecast-settings');
+            read.onsuccess = () => {
+              const settings = read.result;
+              const id = input.action.payload.id;
+              if (!settings?.overrides || !Object.hasOwn(settings.overrides,id)) return;
+              delete settings.overrides[id];
+              store.put(settings,'forecast-settings');
+            };
+          }
           return next;
         });
         return response({state});
       }
       const state = await transaction('readonly', state => state);
       if (path === '/api/state') {
-        return response({state,version:10,profile:demo?'demo':'local',symbols:Object.fromEntries(state.assets.map(a => [a.id,AssetLive.symbolFor(a)]))});
+        const forecast = await settingsStore.get('forecast-settings');
+        return response({state,version:10,profile:demo?'demo':'local',forecast,symbols:Object.fromEntries(state.assets.map(a => [a.id,AssetLive.symbolFor(a)]))});
       }
       if (path === '/api/live') {
         return response(await AssetLive.liveView(state,demo?null:quotes.quote));

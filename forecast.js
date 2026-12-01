@@ -1,0 +1,95 @@
+'use strict';
+
+globalThis.AssetForecast = (() => {
+  const labels = Object.freeze({cash:'現金系',stock:'株式系',bond:'債券系'});
+  const rates = Object.freeze({cash:0,stock:7,bond:3});
+  const defaults = Object.freeze({enabled:false,birthday:'',age:65,rates,overrides:Object.freeze({})});
+  const earliestBirthday = '1900-01-01';
+  const rateLimit = 100;
+  const maxAge = 120;
+  const bondSymbols = new Set(['BND','BNDX','AGG','SHY','IEF','TLT','LQD','HYG','BIV','BLV']);
+  const isoDate = date => date.toISOString().slice(0,10);
+  const fromDate = date => new Date(date+'T00:00:00Z');
+  const currentDate = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date());
+
+  function anniversary(date, year) {
+    const month = date.getUTCMonth();
+    const lastDay = new Date(Date.UTC(year,month+1,0)).getUTCDate();
+    return new Date(Date.UTC(year,month,Math.min(date.getUTCDate(),lastDay)));
+  }
+
+  function validate(input, today = currentDate()) {
+    const enabled = input?.enabled === true;
+    const birthday = input?.birthday || '';
+    const age = input?.age ?? defaults.age;
+    if (!Number.isInteger(age) || age < 1 || age > maxAge) throw Error('予測する年齢は1〜120歳で入力してください。');
+    if (enabled && !birthday) throw Error('誕生日を入力してください。');
+    if (birthday) {
+      const day = fromDate(birthday);
+      if (typeof birthday !== 'string' || !Number.isFinite(day.getTime()) ||
+          isoDate(day) !== birthday || birthday < earliestBirthday || birthday > today) {
+        throw Error('誕生日に実在する日付を入力してください。');
+      }
+    }
+    const parsedRates = Object.fromEntries(Object.keys(rates).map(key => {
+      const rate = input?.rates?.[key];
+      if (!Number.isFinite(rate) || Math.abs(rate) > rateLimit) {
+        throw Error('年率は −100〜100％で入力してください。');
+      }
+      return [key,rate];
+    }));
+    const overrides = Object.entries(input?.overrides || {}).filter(([id,key]) =>
+      /^[-\w]{1,80}$/.test(id) && Object.hasOwn(labels,key));
+    return {enabled,birthday,age,rates:parsedRates,overrides:Object.fromEntries(overrides)};
+  }
+
+  function yearsUntilAge(birthday, today, age) {
+    const birth = fromDate(birthday);
+    const target = anniversary(birth,birth.getUTCFullYear()+age);
+    const start = fromDate(today);
+    if (start >= target) return 0;
+    let years = target.getUTCFullYear()-start.getUTCFullYear();
+    let end = anniversary(start,start.getUTCFullYear()+years);
+    if (end > target) {
+      years--;
+      end = anniversary(start,start.getUTCFullYear()+years);
+    }
+    const next = anniversary(start,start.getUTCFullYear()+years+1);
+    return years+(target-end)/(next-end);
+  }
+
+  function classify(asset) {
+    if (asset.type === '現金・預金' || asset.type === 'ポイント') return 'cash';
+    const label = [asset.typeLabel,asset.name,asset.portfolioGroup].filter(Boolean).join(' ').normalize('NFKC');
+    if (/元本確保|定期預金|普通預金|バランス|資産分散|ターゲット.?デート|balanced|target.?date/i.test(label)) return 'cash';
+    if (bondSymbols.has(asset.symbol) || /債券|国債|社債|公債|\bbonds?\b|fixed income|treasur(?:y|ies)/i.test(label)) return 'bond';
+    if (/株式|国内株|日本株|外国株|米国株|上場株|オール.?カントリー|オルカン|S\s*&\s*P\s*500|NASDAQ|MSCI|TOPIX|日経\s*225|\bequit(?:y|ies)\b|\bstocks?\b/i.test(label) ||
+        asset.type === '米国株・ETF' || asset.type === '持株会') return 'stock';
+    return 'cash';
+  }
+
+  function startingValue(row, recordedHistory, allHistory) {
+    // A quote based on a legacy estimated quantity must also fall back to a recorded balance.
+    if (row.source === 'market' && allHistory.get(row.id)?.at(-1)?.source !== 'estimated') return row.value;
+    return recordedHistory.get(row.id)?.at(-1)?.value ?? null;
+  }
+
+  function calculate(entries, settings, today, valueFor) {
+    if (!settings.enabled || !settings.birthday) return null;
+    const years = yearsUntilAge(settings.birthday,today,settings.age);
+    const totals = {cash:0,stock:0,bond:0};
+    let count = 0;
+    for (const row of entries) {
+      const value = valueFor(row);
+      if (!Number.isFinite(value)) continue;
+      const key = Object.hasOwn(settings.overrides,row.id) ? settings.overrides[row.id] : classify(row);
+      totals[key] += value;
+      count++;
+    }
+    const total = Object.keys(totals).reduce((sum,key) =>
+      sum+totals[key]*(years === 0 ? 1 : (1+settings.rates[key]/100)**years),0);
+    return {value:count ? Math.round(total) : null,partial:count > 0 && count < entries.length,reached:years === 0};
+  }
+
+  return {defaults,labels,earliestBirthday,rateLimit,maxAge,validate,yearsUntilAge,classify,startingValue,calculate};
+})();

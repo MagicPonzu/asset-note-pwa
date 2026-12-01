@@ -105,7 +105,16 @@ function change(current,action,now=new Date().toISOString()){
  if(p.portfolioGroup!==undefined)a.portfolioGroup=String(p.portfolioGroup).trim();
  delete a.hidden;if(p.endMonth!==undefined)a.endMonth=p.endMonth||'';detail=a.id;
  }else if(action.type==='deleteAsset'){
- const a=next.assets.find(a=>a.id===p.id);if(!a)fail('資産がありません。');if(Object.values(next.records).some(r=>r.entries.some(e=>e.id===p.id))||(a.bases||[]).length||(a.plans||[]).length)fail('記録・設定がある資産は削除できません。管理終了月を設定してください。');next.assets=next.assets.filter(a=>a.id!==p.id);detail=p.id;
+  const index=next.assets.findIndex(asset=>asset.id===p.id);
+  if(index<0)fail('資産がありません。');
+  next.assets.splice(index,1);
+  for(const [month,record] of Object.entries(next.records)){
+   const entries=record.entries.filter(row=>row.id!==p.id);
+   if(entries.length===record.entries.length)continue;
+   if(entries.length)record.entries=entries;
+   else delete next.records[month];
+  }
+  detail=p.id;
  }else if(action.type==='reorderChoices'){
   const {category,names}=p;
   if(!['institution','type','account'].includes(category)||!Array.isArray(names))fail('選択肢の順番を確認してください。');
@@ -121,7 +130,7 @@ function change(current,action,now=new Date().toISOString()){
  }else if(action.type==='updateChoice'){
   const {category,operation}=p;if(!['institution','type','account'].includes(category)||!['add','hide','show','delete'].includes(operation))fail('選択肢の操作が不正です。');const rawName=text(p.name,'選択肢'),name=category==='account'?Choices.normalizeAccount(rawName):rawName;next.choices=structuredClone(Choices.get(next));const list=next.choices[category],i=list.findIndex(v=>v.name===name);if(operation==='add'){if(i!==-1)fail('同じ名前の選択肢があります。');if(category==='type'&&!types.includes(p.kind))fail('集計上の扱いを選択してください。');const item={name,hidden:false,...(category==='type'?{kind:p.kind}:{})};
    if(category==='institution'&&Object.hasOwn(Choices.institutionGroups,p.section))item.section=p.section;
-   list.push(item);}else{if(i===-1)fail('選択肢がありません。');if(operation==='delete'&&category==='type'&&name==='確定拠出年金')list[i].hidden=true;else if(operation==='delete')list.splice(i,1);else list[i].hidden=operation==='hide';}detail=category+':'+name;
+   list.push(item);}else{if(i===-1)fail('選択肢がありません。');if(operation==='delete'&&!Choices.builtIn(category,name))list.splice(i,1);else list[i].hidden=operation!=='show';}detail=category+':'+name;
  }else if(action.type==='restore') {
   validate(p.data);next.assets=structuredClone(p.data.assets);next.records=structuredClone(p.data.records);if(p.data.choices)next.choices=structuredClone(p.data.choices);else delete next.choices;Choices.normalizeAccounts(next);detail='backup';
  }else fail('未対応の操作です。');

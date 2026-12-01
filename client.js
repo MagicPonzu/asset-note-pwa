@@ -10,6 +10,7 @@ let hiddenAmounts=(()=>{try{return localStorage.getItem('asset-note-hide-amounts
 let includePension=(()=>{try{return localStorage.getItem('asset-note-include-pension')!=='0';}catch{return true;}})();
 let portfolioMonth = '';
 let reviewCache;
+let forecastSettings=AssetForecast.defaults;
 let isDemo=false;let resolvedSymbols={};let liveData=null,liveLoading=false,liveError='',liveSequence=0,lastLiveUpdate=0;
 const updateDraftKey = 'asset-note-mobile-update-draft'+(AssetLocal.demo?'-demo':'');
 
@@ -22,6 +23,7 @@ let noticeTimer;
 const pageScroll=new Map();
 let renderedRoute='';
 let manageFocusFrame=0;
+const assetPages=new Set(['detail','balance','manage','recurring','icon']);
 const tracksCost = a => AssetDomain.tracksCost(a);
 const invest=type=>['米国株・ETF','投資信託','持株会'].includes(type);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -35,7 +37,7 @@ const signedView = n=>formatUnit(signed(n));
 const rateView = n=>formatUnit(rate(n));
 const options=(values,selected)=>values.map(v=>`<option ${v===selected?'selected':''}>${esc(v)}</option>`).join('');
 function preferenceKey(name){return (isDemo?'asset-note-demo-':'asset-note-')+name;}
-function notify(s){clearTimeout(noticeTimer);const el=document.getElementById('message');el.textContent=s;if(/保存しました|反映しました|読み込みました|選択肢を.*しました/.test(s))noticeTimer=setTimeout(()=>el.textContent='',2800);}
+function notify(s=''){clearTimeout(noticeTimer);const el=document.getElementById('message');el.textContent=s;if(/保存しました|反映しました|読み込みました|削除しました|選択肢を.*しました/.test(s))noticeTimer=setTimeout(()=>el.textContent='',2800);}
 function parse(raw,decimal=false){const s=String(raw??'').normalize('NFKC').trim();if(!s)return null;const re=decimal?/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,8})?$/:/^(?:\d+|\d{1,3}(?:,\d{3})+)$/;if(!re.test(s))throw Error(decimal?'数量は0以上の数値を入力してください。':'金額は0以上の整数を入力してください。');const n=Number(s.replaceAll(',',''));if(!Number.isFinite(n)||n>1e12)throw Error('1兆以下の値を入力してください。');return n;}
 function summarize(entries){
  let total=0,missing=0;
@@ -97,6 +99,7 @@ async function load(){
  const result=await response.json();
  if(result.version!==10)throw Error('画面を再読み込みしてください。');
  state=result.state;
+ if(result.forecast)forecastSettings={...AssetForecast.defaults,...result.forecast};
  isDemo=result.profile==='demo';
  try{
   hiddenAmounts=localStorage.getItem(preferenceKey('hide-amounts'))==='1';
@@ -111,7 +114,7 @@ async function load(){
  restoreScroll();
  refreshLive();
 }
-async function action(type,payload){
+async function action(type,payload,errorTarget){
  if(busy)return false;
  busy=true;
  const disabled=[...root.querySelectorAll('button:enabled')];
@@ -126,7 +129,11 @@ async function action(type,payload){
   state=result.state;
   saved=true;
   notify('この端末に保存しました。');
- }catch(error){notify(error.message||'保存できませんでした。');}
+ }catch(error){
+  const message=error.message||'保存できませんでした。';
+  if(errorTarget){notify();errorTarget.textContent=message;}
+  else notify(message);
+ }
  finally{
   busy=false;
   disabled.forEach(button=>{if(button.isConnected)button.disabled=false;});
@@ -305,13 +312,22 @@ function closeAllocation(restore=false){
  if(restore&&allocationAnchor?.isConnected)allocationAnchor.focus({preventScroll:true});
  allocationSelected=null;allocationAnchor=null;
 }
+function forecastSummary(entries){
+ if(!forecastSettings.enabled)return '';
+ const recorded=historyIndex(),all=historyIndex(true);
+ const result=AssetForecast.calculate(entries,forecastSettings,today,row=>AssetForecast.startingValue(row,recorded,all));
+ const label=forecastSettings.age+(result.reached?'歳到達済みの現在額':'歳時点の予測');
+ const caption=result.partial?'（入力済み分）':'';
+ return `<p class="forecast-summary"><span>${label}<small>${caption}</small></span><strong>${result.value===null?(entries.length?'残高未入力':'対象資産なし'):moneyView(result.value)}</strong></p>`;
+}
 function home(){
  if (!state.assets.length) return `<div class="stack"><h2>資産残高</h2><div class="panel"><p>最初の資産を登録するか、バックアップから復元できます。</p><div class="actions"><button class="primary" data-page="add">最初の資産を追加</button><button data-page="backup">バックアップを読み込む</button></div></div></div>`;
  const r = currentBalances();
- const total = summarize(homeRecord(r).entries);
+ const included = homeRecord(r).entries;
+ const total = summarize(included);
  return `<div class="stack">
   <div class="row"><h2>資産残高</h2><button class="primary" data-page="add">資産を追加</button></div>
-  ${r ? `<section class="panel"><div class="balance-card-header"><p class="muted">${total.missing?'入力済み分の小計':'資産総額'}</p><button type="button" class="privacy-top" data-hide-amounts aria-pressed="${hiddenAmounts}">${hiddenAmounts?'金額を表示':'金額を非表示'}</button></div>${totalAmount(r,total.total)}<dl class="balance-breakdown">${breakdown(r)}</dl></section>` : '<p class="muted">残高を読み込んでいます…</p>'}
+  ${r ? `<section class="panel"><div class="balance-card-header"><p class="muted">${total.missing?'入力済み分の小計':'資産総額'}</p><button type="button" class="privacy-top" data-hide-amounts aria-pressed="${hiddenAmounts}">${hiddenAmounts?'金額を表示':'金額を非表示'}</button></div>${totalAmount(r,total.total)}${forecastSummary(included)}<dl class="balance-breakdown">${breakdown(r)}</dl></section>` : '<p class="muted">残高を読み込んでいます…</p>'}
   ${liveDetails(r)}
 
   ${liveControls()}
@@ -488,6 +504,35 @@ function apiPanel(){
   ${help('価格取得の対象・上限','米国株・ETFの終値を取得し、Frankfurterの日次参考為替で円換算します。無料枠は1日25回、アプリでは1分5回まで。取得結果は6時間再利用します。日本株・持株会・投信は手入力です。')}
  </form>`;
 }
+function forecastPanel(){
+ const {labels,earliestBirthday,rateLimit,maxAge,classify}=AssetForecast;
+ const {enabled,birthday,age,rates,overrides}=forecastSettings;
+ const assets=state.assets.filter(asset=>!asset.endMonth||asset.endMonth>today.slice(0,7));
+ const classes=Object.entries(labels);
+ const classifications=assets.map(asset=>`<label class="forecast-class">
+  <span>${esc(asset.name)}<small>${esc(asset.institution)} · ${esc(asset.account)}</small></span>
+  <select name="class:${asset.id}">
+   <option value="">自動（${labels[classify(asset)]}）</option>
+   ${classes.map(([key,label])=>`<option value="${key}" ${overrides[asset.id]===key?'selected':''}>${label}</option>`).join('')}
+  </select>
+ </label>`).join('');
+ return `<form class="stack settings-form" data-forecast-settings>
+  <div class="forecast-setting-top">
+   <label class="choice-toggle"><input type="checkbox" name="enabled" ${enabled?'checked':''}>資産総額に表示</label>
+   ${help('資産予測の計算方法','現在の実績残高を指定した年齢まで年率一定の複利で運用した場合の円建て試算です。積立や追加投資、税金・手数料、今後の為替や物価の変動は含めません。残高画面の確定拠出年金の表示設定を反映します。')}
+  </div>
+  <div class="forecast-dates">
+   <label>誕生日<input type="date" name="birthday" min="${earliestBirthday}" max="${today}" value="${birthday}" ${enabled?'required':''}></label>
+   <label>予測する年齢（歳）<input type="number" name="age" min="1" max="${maxAge}" inputmode="numeric" value="${age}" required></label>
+  </div>
+  <fieldset class="forecast-rates"><legend>想定年率（％）</legend><div>
+   ${classes.map(([key,label])=>`<label>${label}<input type="number" name="${key}" inputmode="decimal" min="-${rateLimit}" max="${rateLimit}" step="0.01" value="${rates[key]}" required></label>`).join('')}
+  </div></fieldset>
+  ${classifications?settingsSection('forecast-classes','資産ごとの運用区分',`<p class="note">運用先が不明な資産やバランス型は、初期判定では現金系です。</p>${classifications}`,'settings-subsection'):''}
+  <p class="error" data-error role="alert"></p>
+  <button type="submit" class="primary">予測の設定を保存</button>
+ </form>`;
+}
 function backupPanel(){
  return `<div class="stack settings-form">
   <button type="button" data-local-export>バックアップを書き出す</button>
@@ -507,7 +552,7 @@ function choiceRows(key,list){
   return `<div class="choice-row"><label class="choice-toggle">
    <input type="checkbox" data-choice-toggle data-category="${key}" data-choice-operation="${operation}" data-choice-name="${esc(v.name)}" data-choice-kind="${esc(v.kind||'')}" ${v.hidden?'':'checked'}>
    <span>${esc(v.name)}${key==='type'&&v.kind!==v.name?`<small>${esc(v.kind)}</small>`:''}</span>
-   </label>${v.suggested?'':`<button type="button" class="choice-delete" data-choice-operation="delete" data-category="${key}" data-choice-name="${esc(v.name)}" aria-label="${esc(v.name)}を選択肢から削除">削除</button>`}
+   </label>${v.suggested||AssetChoices.builtIn(key,v.name)?'':`<button type="button" class="choice-delete" data-choice-operation="delete" data-category="${key}" data-choice-name="${esc(v.name)}" aria-label="${esc(v.name)}を選択肢から削除">削除</button>`}
   </div>`;
  }).join('');
 }
@@ -556,6 +601,7 @@ function settings(){
  const choices=AssetChoices.get(state);
  const choiceHelp=help('選択肢と登録済みの資産','表示を切り替えたり選択肢を削除したりしても、登録済みの資産には元の名称が残ります。');
  return `<div class="stack settings-page"><div class="row"><h2>設定</h2>${settingsBack==='add'?'<button data-page="add" data-back>資産の追加へ戻る</button>':''}</div>
+  ${settingsSection('forecast','将来の資産予測',forecastPanel())}
   ${settingsSection('api','API管理',isDemo?'<p>デモモードでは架空の残高を表示します。</p>':apiPanel())}
   ${settingsSection('institution','金融機関・サービスの選択肢を編集',choicePanel('institution',choices.institution)+choiceHelp)}
   ${settingsSection('type','資産種類の選択肢を編集',choicePanel('type',choices.type)+choiceHelp)}
@@ -608,7 +654,7 @@ function recurring(){
   <div><button data-balance="${a.id}">実績の残高を入力</button></div>
  </div>`;
 }
-function manage(){const a=state.assets.find(a=>a.id===selected);return `<div class="stack"><button data-page="detail" data-back>詳細に戻る</button><h2>資産情報の編集</h2><form class="panel" data-manage><div class="form-grid"><label>資産名<input name="name" required maxlength="80" value="${esc(a.name)}"></label><label>金融機関<select name="institution" required>${choiceOptions('institution',a.institution)}</select></label><label>資産種類<select name="typeLabel" aria-label="資産種類" required>${choiceOptions('type',typeLabel(a))}</select></label><label>口座区分<select name="account" required>${choiceOptions('account',a.account)}</select></label><label data-invest-only>銘柄グループ（任意）<input name="portfolioGroup" maxlength="80" value="${esc(a.portfolioGroup||'')}" placeholder="例：S&P500、NVIDIA"></label><label data-invest-only>銘柄・投資信託コード（任意）<input name="symbol" maxlength="15" value="${esc(a.symbol||resolvedSymbols[a.id]||'')}" placeholder="VOO、NVDAなど"></label></div><p class="error" data-error role="alert"></p><button class="primary save-asset-info" type="submit">資産情報を保存</button></form><details class="panel"><summary>資産を削除</summary><p class="note">記録や積立設定がない資産だけ削除できます。</p><button data-delete>この資産を削除</button></details></div>`;}
+function manage(){const a=state.assets.find(a=>a.id===selected);return `<div class="stack"><button data-page="detail" data-back>詳細に戻る</button><h2>資産情報の編集</h2><form class="panel" data-manage><div class="form-grid"><label>資産名<input name="name" required maxlength="80" value="${esc(a.name)}"></label><label>金融機関<select name="institution" required>${choiceOptions('institution',a.institution)}</select></label><label>資産種類<select name="typeLabel" aria-label="資産種類" required>${choiceOptions('type',typeLabel(a))}</select></label><label>口座区分<select name="account" required>${choiceOptions('account',a.account)}</select></label><label data-invest-only>銘柄グループ（任意）<input name="portfolioGroup" maxlength="80" value="${esc(a.portfolioGroup||'')}" placeholder="例：S&P500、NVIDIA"></label><label data-invest-only>銘柄・投資信託コード（任意）<input name="symbol" maxlength="15" value="${esc(a.symbol||resolvedSymbols[a.id]||'')}" placeholder="VOO、NVDAなど"></label></div><p class="error" data-error role="alert"></p><button class="primary save-asset-info" type="submit">資産情報を保存</button></form><details class="panel delete-panel"><summary>資産を削除</summary><p class="note">この資産の残高履歴と積立設定も削除されます。</p><button type="button" data-delete>この資産を削除</button><p class="error" data-delete-error role="alert"></p></details></div>`;}
 function detail(){
  const a=state.assets.find(asset=>asset.id===selected);
  if (!a) return portfolio();
@@ -672,6 +718,9 @@ async function refreshApiStatus(){
 }
 function render(){
  if(!state)return;
+ if(assetPages.has(screen)&&!state.assets.some(asset=>asset.id===selected)){
+  screen='portfolio';selected='';balanceDate='';
+ }
  closeHelp();
  allocationSelected=null;allocationAnchor=null;
  const pages={home,composition,trend,portfolio,add,detail,recurring,manage,plans,settings,icon:iconSettings,balance:balanceInput};
@@ -756,8 +805,20 @@ root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b
   if(await action('setAssetIcon',{id:selected,icon:b.dataset.assetIcon}))nav('detail',{back:true});
   return;
  }
- if(b.hasAttribute('data-local-export')){try{await AssetLocal.download();}catch(error){notify(error.message);}}else if(b.dataset.choiceOperation){if(await action('updateChoice',{category:b.dataset.category,operation:b.dataset.choiceOperation,name:b.dataset.choiceName})){render();notify(b.dataset.choiceOperation==='delete'?'選択肢を削除しました。':b.dataset.choiceOperation==='hide'?'選択肢を非表示にしました。':'選択肢を表示しました。');}}else if(b.dataset.trendToggle){const key=b.dataset.trendToggle;toggleTrend(key);}else if(b.hasAttribute('data-toggle-pension')){includePension=!includePension;try{localStorage.setItem(preferenceKey('include-pension'),includePension?'1':'0');}catch{}render();}else if(b.hasAttribute('data-refresh-live')){refreshLive();}else if(b.hasAttribute('data-hide-amounts')){hiddenAmounts=!hiddenAmounts;try{localStorage.setItem(preferenceKey('hide-amounts'),hiddenAmounts?'1':'0');}catch{}render();}else if(b.dataset.planAsset){selected=b.dataset.planAsset;nav('recurring');}else if(b.hasAttribute('data-delete')){if(!confirm('この誤登録の資産を削除しますか？記録がある場合は削除できません。'))return;if(await action('deleteAsset',{id:selected})){selected='';nav('portfolio');}}else if(b.dataset.balance){selected=b.dataset.balance;balanceDate=b.dataset.balanceDate||'';nav('balance');}else if(b.dataset.page){if(b.dataset.settingsOpen)openSettings.add(b.dataset.settingsOpen);nav(b.dataset.page,{back:b.hasAttribute('data-back')});}else if(b.dataset.asset){selected=b.dataset.asset;nav('detail');}});
-root.addEventListener('toggle',e=>{if(e.target.matches('[data-quote-details]')&&e.target.isConnected){e.target.open?openQuoteDetails.add(selected):openQuoteDetails.delete(selected);}else if(e.target.matches('[data-balance-group]')&&e.target.isConnected){const key=e.target.dataset.balanceGroup;e.target.open?closedBalanceGroups.delete(key):closedBalanceGroups.add(key);}else if(e.target.matches('[data-settings-section]')){if(e.target.isConnected){const id=e.target.dataset.settingsSection;e.target.open?openSettings.add(id):openSettings.delete(id);}}},true);
+ if(b.hasAttribute('data-delete')){
+  const error=b.closest('details').querySelector('[data-delete-error]');
+  error.textContent='';
+  const asset=state.assets.find(row=>row.id===selected);
+  if(!asset||!confirm('「'+asset.name+'」を残高履歴と積立設定ごと削除しますか？'))return;
+  if(await action('deleteAsset',{id:asset.id},error)){
+   delete forecastSettings.overrides[asset.id];
+   selected='';nav('portfolio');
+   notify('資産を削除しました。');
+  }
+  return;
+ }
+ if(b.hasAttribute('data-local-export')){try{await AssetLocal.download();}catch(error){notify(error.message);}}else if(b.dataset.choiceOperation){if(await action('updateChoice',{category:b.dataset.category,operation:b.dataset.choiceOperation,name:b.dataset.choiceName})){render();notify(b.dataset.choiceOperation==='delete'?'選択肢を削除しました。':b.dataset.choiceOperation==='hide'?'選択肢を非表示にしました。':'選択肢を表示しました。');}}else if(b.dataset.trendToggle){const key=b.dataset.trendToggle;toggleTrend(key);}else if(b.hasAttribute('data-toggle-pension')){includePension=!includePension;try{localStorage.setItem(preferenceKey('include-pension'),includePension?'1':'0');}catch{}render();}else if(b.hasAttribute('data-refresh-live')){refreshLive();}else if(b.hasAttribute('data-hide-amounts')){hiddenAmounts=!hiddenAmounts;try{localStorage.setItem(preferenceKey('hide-amounts'),hiddenAmounts?'1':'0');}catch{}render();}else if(b.dataset.planAsset){selected=b.dataset.planAsset;nav('recurring');}else if(b.dataset.balance){selected=b.dataset.balance;balanceDate=b.dataset.balanceDate||'';nav('balance');}else if(b.dataset.page){if(b.dataset.settingsOpen)openSettings.add(b.dataset.settingsOpen);nav(b.dataset.page,{back:b.hasAttribute('data-back')});}else if(b.dataset.asset){selected=b.dataset.asset;nav('detail');}});
+root.addEventListener('toggle',e=>{if(e.target.matches('.delete-panel')&&!e.target.open){e.target.querySelector('[data-delete-error]').textContent='';}else if(e.target.matches('[data-quote-details]')&&e.target.isConnected){e.target.open?openQuoteDetails.add(selected):openQuoteDetails.delete(selected);}else if(e.target.matches('[data-balance-group]')&&e.target.isConnected){const key=e.target.dataset.balanceGroup;e.target.open?closedBalanceGroups.delete(key):closedBalanceGroups.add(key);}else if(e.target.matches('[data-settings-section]')){if(e.target.isConnected){const id=e.target.dataset.settingsSection;e.target.open?openSettings.add(id):openSettings.delete(id);}}},true);
 function updateAssetFields(form){
  const fields=form.elements;
  const existing=form.matches('[data-manage]')?state.assets.find(a=>a.id===selected):null;
@@ -778,6 +839,7 @@ root.addEventListener('input',e=>{
  if(form&&['typeLabel','account','name'].includes(e.target.name))updateAssetFields(form);
 });
 root.addEventListener('change',async e=>{const el=e.target;
+ if(el.matches('[data-forecast-settings] [name=enabled]'))el.form.elements.birthday.required=el.checked;
  const form=el.closest('[data-add],[data-manage]');
  if(form&&['typeLabel','account'].includes(el.name))updateAssetFields(form);
  if(el.matches('[data-choice-toggle]')){
@@ -803,6 +865,35 @@ root.addEventListener('change',async e=>{const el=e.target;
  }
 });
 root.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;const f=e.target;try{if(f.matches('[data-choice-add]')){const p=Object.fromEntries(new FormData(f));if(await action('updateChoice',{category:f.dataset.category,operation:'add',name:p.name,kind:p.kind,section:p.section})){render();notify('選択肢を追加しました。');}return;}
+ if(f.matches('[data-forecast-settings]')){
+  const data=new FormData(f);
+  const settings={
+   enabled:data.has('enabled'),birthday:data.get('birthday'),age:Number(data.get('age')),
+   rates:Object.fromEntries(Object.keys(AssetForecast.labels).map(key=>[key,Number(data.get(key))])),
+   overrides:Object.fromEntries([...data].filter(([name,value])=>name.startsWith('class:')&&value).map(([name,value])=>[name.slice(6),value]))
+  };
+  const button=f.querySelector('button[type=submit]');
+  busy=true;
+  button.disabled=true;
+  try{
+   const response=await AssetLocal.request('/api/forecast-settings',{method:'POST',body:JSON.stringify(settings)});
+   const saved=await response.json();
+   if(!response.ok)throw Error(saved.error);
+   forecastSettings=saved.settings;
+   for(const field of f.elements){
+    if(field.type==='checkbox')field.defaultChecked=settings.enabled;
+    else if(field.tagName==='SELECT'){
+     for(const option of field.options)option.defaultSelected=option.value===data.get(field.name);
+    }else if(field.tagName==='INPUT')field.defaultValue=data.get(field.name);
+   }
+   f.querySelector('[data-error]').textContent='';
+   notify('予測の設定を保存しました。');
+  }finally{
+   busy=false;
+   button.disabled=false;
+  }
+  return;
+ }
  if(f.matches('[data-balance-form]')){
   const p=Object.fromEntries(new FormData(f));
   const value=parse(p.value);
