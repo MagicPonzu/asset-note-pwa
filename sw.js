@@ -1,4 +1,4 @@
-const version = "26066a341241b4bd";
+const version = "b9013d2242d3d3de";
 const cacheName = 'asset-note-shell-'+version;
 const files = ["./.nojekyll","./apple-touch-icon.png","./choices.js","./client.js","./demo.js","./domain-browser.js","./history.js","./icon-192.png","./icon-512.png","./icon.svg","./index.html","./local.js","./logos/README.md","./logos/apple.ico","./logos/costco.svg","./logos/jre.ico","./logos/microsoft.ico","./logos/mufg.ico","./logos/nomura.ico","./logos/nri.ico","./logos/nvidia.ico","./logos/paypay.png","./logos/sbi.svg","./logos/smbc.ico","./logos/vanguard.ico","./manifest.webmanifest","./projection.js","./quotes.js","./style.css","./update.js"];
 self.addEventListener('install', event => {

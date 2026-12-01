@@ -163,3 +163,56 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 #asset-app .demo-switch { margin-top: 10px; }
 #asset-app .demo-switch > button { width: 100%; color: var(--brand); background: var(--pale); }
 #asset-app[hidden] { display: none !important; }
+
+#asset-app main { padding: 18px 22px 22px; }
+#asset-app .stack { gap: 14px; }
+#asset-app .panel { padding: 14px 17px; }
+#asset-app .settings-page.stack { gap: 6px; }
+#asset-app .settings-section > summary { padding-block: 10px; }
+#asset-app .settings-body { padding: 9px 14px; gap: 8px; }
+#asset-app .inline-help > summary {
+  display: inline-grid;
+  box-sizing: border-box;
+  width: 23px;
+  height: 23px;
+  min-width: 23px;
+  min-height: 23px;
+  padding: 0;
+  margin: 0;
+  line-height: 1;
+  font-size: .75rem;
+  border-radius: 50%;
+}
+#asset-app .allocation-section .legend,
+#asset-app .allocation-section .allocation-popover { max-height: none; overflow: visible; scrollbar-gutter: auto; }
+#asset-app .balance-group { margin-top: 8px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+#asset-app .balance-group > summary {
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  min-height: 40px; padding: 8px 10px; background: var(--pale); list-style: none;
+}
+#asset-app .balance-group > summary::-webkit-details-marker { display: none; }
+#asset-app .balance-group > summary::before {
+  content: ''; width: 6px; height: 6px; border: solid var(--brand); border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+#asset-app .balance-group[open] > summary::before { transform: rotate(45deg); }
+#asset-app .balance-group > summary > span { flex: 1; }
+#asset-app .balance-group > summary small { color: var(--muted); font-weight: 400; }
+#asset-app .balance-group-rows { display: grid; }
+#asset-app .balance-row {
+  display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center;
+  width: 100%; gap: 8px; border: 0; border-radius: 0; border-top: 1px solid var(--line);
+  background: var(--paper); color: var(--ink); min-height: 50px; padding: 7px 10px; text-align: left;
+}
+#asset-app .balance-row .asset-name { min-width: 0; overflow-wrap: anywhere; }
+#asset-app .balance-row .asset-amount { text-align: right; }
+#asset-app .choice-row { flex-wrap: wrap; gap: 2px 8px; }
+#asset-app .choice-position { flex-basis: 100%; display: flex; align-items: center; gap: 6px; padding-left: 29px; }
+#asset-app .choice-position > small { margin-right: auto; }
+#asset-app .choice-position > .choice-order { min-height: 34px; min-width: 34px; padding: 3px 7px; line-height: 1; }
+#asset-app [data-invest-only][hidden],#asset-app [data-cost-only][hidden] { display: none; }
+@media (max-width:660px) {
+  #asset-app main { padding: 14px 13px 18px; }
+  #asset-app .panel { padding: 12px 13px; }
+  #asset-app .stack { gap: 12px; }
+}

@@ -5,7 +5,8 @@ globalThis.AssetDomain = (()=>{ const module={exports:{}}; const {project}=Asset
 
 const types=['米国株・ETF','投資信託','持株会','現金・預金','ポイント','その他'];
 const investment=t=>['米国株・ETF','投資信託','持株会'].includes(t);
-const tracksCost = a => investment(a.type) || Choices.isPension(a);
+const hasUnits = a => investment(a.type) || /国内株|日本株|上場株|ETF/i.test(a.typeLabel || '');
+const tracksCost = a => hasUnits(a) || Choices.isPension(a);
 function fail(message,status=400){throw Object.assign(new Error(message),{status});}
 function monthValid(s){return typeof s==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(s);}
 function dateValid(s){return typeof s==='string'&&/^20\d{2}-\d{2}-\d{2}$/.test(s)&&!isNaN(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;}
@@ -79,7 +80,7 @@ function change(current,action,now=new Date().toISOString()){
   const value = money(p.value);
   if (value === null) fail('評価額を入力してください。');
   const base = {date:p.date,value,cost:tracksCost(asset) ? money(p.cost ?? null) : null,
-   quantity:investment(asset.type) ? quantity(p.quantity ?? null) : null,enteredAt:now};
+   quantity:hasUnits(asset) ? quantity(p.quantity ?? null) : null,enteredAt:now};
   asset.bases = [...(asset.bases || []).filter(row => row.date !== p.date),base];
   detail = asset.id+':'+p.date;
  }else if(action.type==='setBase'||action.type==='setPlan'){
@@ -87,19 +88,31 @@ function change(current,action,now=new Date().toISOString()){
   if(action.type==='setBase'){checkBase(p.base);if(p.base.date<a.startDate)fail('管理開始日以降を指定してください。');a.bases=[...(a.bases||[]).filter(b=>b.date!==p.base.date),{date:p.base.date,value:p.base.value,cost:p.base.cost,quantity:p.base.quantity,enteredAt:now}];}
   else{checkPlan(p.plan);if(p.plan.month<a.startDate.slice(0,7))fail('管理開始月以降を指定してください。');a.plans=[...(a.plans||[]).filter(v=>v.month!==p.plan.month),{...p.plan}];}detail=a.id;
   }else if(action.type==='editAsset'){
- const a=next.assets.find(a=>a.id===p.id);if(!a)fail('資産がありません。');a.name=text(p.name,'資産名');a.institution=text(p.institution,'金融機関');a.account=text(p.account,'口座区分');a.symbol=String(p.symbol||'').toUpperCase();a.portfolioGroup=String(p.portfolioGroup||'').trim();a.hidden=!!p.hidden;a.endMonth=p.endMonth||'';detail=a.id;
+ const a=next.assets.find(a=>a.id===p.id);if(!a)fail('資産がありません。');a.name=text(p.name,'資産名');a.institution=text(p.institution,'金融機関');a.account=text(p.account,'口座区分');if(p.typeLabel!==undefined&&p.typeLabel!==(a.typeLabel||a.type)){
+  const choice=Choices.get(next).type.find(v=>v.name===p.typeLabel&&!v.hidden);
+  if(!choice)fail('資産種類を選び直してください。');
+  a.type=choice.kind;a.typeLabel=choice.name;
+ }
+ if(p.symbol!==undefined)a.symbol=String(p.symbol).toUpperCase();
+ if(p.portfolioGroup!==undefined)a.portfolioGroup=String(p.portfolioGroup).trim();
+ delete a.hidden;a.endMonth=p.endMonth||'';detail=a.id;
  }else if(action.type==='deleteAsset'){
- const a=next.assets.find(a=>a.id===p.id);if(!a)fail('資産がありません。');if(Object.values(next.records).some(r=>r.entries.some(e=>e.id===p.id))||(a.bases||[]).length||(a.plans||[]).length)fail('記録・設定がある資産は削除できません。非表示または管理終了月を設定してください。');next.assets=next.assets.filter(a=>a.id!==p.id);detail=p.id;
+ const a=next.assets.find(a=>a.id===p.id);if(!a)fail('資産がありません。');if(Object.values(next.records).some(r=>r.entries.some(e=>e.id===p.id))||(a.bases||[]).length||(a.plans||[]).length)fail('記録・設定がある資産は削除できません。管理終了月を設定してください。');next.assets=next.assets.filter(a=>a.id!==p.id);detail=p.id;
  }else if(action.type==='updateChoice'){
-  const {category,operation}=p;if(!['institution','type','account'].includes(category)||!['add','hide','show','delete'].includes(operation))fail('選択肢の操作が不正です。');const name=text(p.name,'選択肢');next.choices=structuredClone(Choices.get(next));const list=next.choices[category],i=list.findIndex(v=>v.name===name);if(operation==='add'){if(i!==-1)fail('同じ名前の選択肢があります。');if(category==='type'&&!types.includes(p.kind))fail('集計上の扱いを選択してください。');const item={name,hidden:false,...(category==='type'?{kind:p.kind}:{})};
+  const {category,operation}=p;if(!['institution','type','account'].includes(category)||!['add','hide','show','delete','top','up','down'].includes(operation))fail('選択肢の操作が不正です。');const name=text(p.name,'選択肢');next.choices=structuredClone(Choices.get(next));const list=next.choices[category],i=list.findIndex(v=>v.name===name);if(operation==='add'){if(i!==-1)fail('同じ名前の選択肢があります。');if(category==='type'&&!types.includes(p.kind))fail('集計上の扱いを選択してください。');const item={name,hidden:false,...(category==='type'?{kind:p.kind}:{})};
    if(category==='institution'&&Object.hasOwn(Choices.institutionGroups,p.section))item.section=p.section;
-   list.push(item);}else{if(i===-1)fail('選択肢がありません。');if(operation==='delete'&&category==='type'&&name==='確定拠出年金')list[i].hidden=true;else if(operation==='delete')list.splice(i,1);else list[i].hidden=operation==='hide';}detail=category+':'+name;
+   list.push(item);}else{if(i===-1)fail('選択肢がありません。');if(['top','up','down'].includes(operation)){
+    const shown=list.map((row,index)=>row.hidden?-1:index).filter(index=>index>=0);
+    const position=shown.indexOf(i);
+    const target=shown[operation==='top'?0:position+(operation==='up'?-1:1)];
+    if(position>=0&&target!==undefined&&target!==i)list.splice(target,0,...list.splice(i,1));
+   }else if(operation==='delete'&&category==='type'&&name==='確定拠出年金')list[i].hidden=true;else if(operation==='delete')list.splice(i,1);else list[i].hidden=operation==='hide';}detail=category+':'+name;
  }else if(action.type==='restore') {
   validate(p.data);next.assets=structuredClone(p.data.assets);next.records=structuredClone(p.data.records);if(p.data.choices)next.choices=structuredClone(p.data.choices);else delete next.choices;detail='backup';
  }else fail('未対応の操作です。');
  next.revision=current.revision+1;next.audit.push({revision:next.revision,at:now,type:action.type,target:detail});next.audit=next.audit.slice(-5000);return validate(next);
 }
-module.exports={empty,validate,change,summary,monthValid,dateValid,types,investment,tracksCost};
+module.exports={empty,validate,change,summary,monthValid,dateValid,types,investment,tracksCost,hasUnits};
 
 return module.exports;})();
 globalThis.AssetLive = (()=>{ const module={exports:{}}; const {project}=AssetProjection;
