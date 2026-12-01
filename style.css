@@ -37,3 +37,38 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 @container(max-width:400px){#asset-app .allocation-section .donut-layout{grid-template-rows:220px 170px;height:406px}#asset-app .allocation-section .legend{height:170px}}
 #asset-app .error:empty{display:none}#asset-app .choice-add [data-error]:empty{display:none}#asset-app .live-details .asset-amount small{display:block}#asset-app .live-details .asset-amount small span{display:block}#asset-app .live-reference{overflow-wrap:anywhere}#asset-app .entry-card .asset-name small{overflow-wrap:anywhere}
 @media(max-width:660px){#asset-app input,#asset-app select{font-size:16px!important}#asset-app .live-details .asset-identity{gap:8px}#asset-app .live-details .asset-amount{max-width:48%}}
+
+/* Dedicated balance, allocation and trend pages */
+#asset-app nav button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 5px 3px;
+  min-height: 52px;
+  font-size: .79rem;
+  line-height: 1.2;
+}
+#asset-app nav button span { white-space: nowrap; }
+#asset-app nav button[aria-current=page] svg { stroke-width: 2.2; }
+#asset-app .balance-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+#asset-app .observations { list-style: none; padding: 0; margin: 8px 0 0; }
+#asset-app .observations li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+#asset-app .observations li > span { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+#asset-app .observations li small { display: block; color: var(--muted); margin-top: 2px; }
+#asset-app .trend-detail details { margin-top: 10px; }

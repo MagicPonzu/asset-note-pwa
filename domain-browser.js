@@ -68,7 +68,21 @@ function change(current,action,now=new Date().toISOString()){
   });
   if(p.confirmed&&(!entries.length||entries.some(e=>e.value===null)))fail('未入力の残高があります。全項目を入力してから確定してください。');
   next.records[p.month]={asOf:p.asOf,confirmed:p.confirmed,entries,updatedAt:now};detail=p.month;
-  }else if(action.type==='setBase'||action.type==='setPlan'){
+ }else if(action.type==='saveBalance'){
+  const asset = next.assets.find(a => a.id === p.id);
+  if (!asset) fail('資産がありません。');
+  const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'}).format(new Date(now));
+  if (!dateValid(p.date) || p.date > today || p.date < asset.startDate ||
+      (asset.endMonth && p.date.slice(0,7) >= asset.endMonth)) {
+   fail('管理期間内で、今日以前の評価日を指定してください。');
+  }
+  const value = money(p.value);
+  if (value === null) fail('評価額を入力してください。');
+  const base = {date:p.date,value,cost:tracksCost(asset) ? money(p.cost ?? null) : null,
+   quantity:investment(asset.type) ? quantity(p.quantity ?? null) : null,enteredAt:now};
+  asset.bases = [...(asset.bases || []).filter(row => row.date !== p.date),base];
+  detail = asset.id+':'+p.date;
+ }else if(action.type==='setBase'||action.type==='setPlan'){
   const a=next.assets.find(a=>a.id===p.id);if(!a||!investment(a.type))fail('投資資産を選択してください。');
   if(action.type==='setBase'){checkBase(p.base);if(p.base.date<a.startDate)fail('管理開始日以降を指定してください。');a.bases=[...(a.bases||[]).filter(b=>b.date!==p.base.date),{date:p.base.date,value:p.base.value,cost:p.base.cost,quantity:p.base.quantity,enteredAt:now}];}
   else{checkPlan(p.plan);if(p.plan.month<a.startDate.slice(0,7))fail('管理開始月以降を指定してください。');a.plans=[...(a.plans||[]).filter(v=>v.month!==p.plan.month),{...p.plan}];}detail=a.id;
@@ -93,12 +107,16 @@ const invest=t=>['米国株・ETF','投資信託','持株会'].includes(t);
 function symbolFor(a){if(a.symbol){const symbol=a.symbol.toUpperCase();return /^(?:\d{4}|\d{3}[A-Z])$/.test(symbol)?symbol+'.T':symbol;}const n=a.name.normalize('NFKC').replace(/\s/g,'');if(a.type==='持株会'&&/NRI|野村総合研究所/i.test(n))return '4307.T';if(a.type==='投資信託'){if(/iシェアーズ.*インド|SENSEX.*インド|インド.*SENSEX/i.test(n))return '89311239';if(/eMAXIS.*S&P500|^S&P500$/i.test(n))return '03311187';return '';}if(a.type!=='米国株・ETF')return '';for(const [re,s]of [[/NVIDIA|NVDA|エヌビディア/i,'NVDA'],[/VOO|^S&P500$/i,'VOO'],[/Apple|AAPL|アップル/i,'AAPL'],[/Microsoft|MSFT|マイクロソフト/i,'MSFT'],[/Costco|COST|コストコ/i,'COST']])if(re.test(n))return s;return /^[A-Z][A-Z0-9.-]{0,14}$/.test(n)?n:'';}
 function dateAt(now,zone){return new Intl.DateTimeFormat('sv-SE',{timeZone:zone}).format(now);}
 function closeDate(symbol,now){const jp=/\.T$/.test(symbol),zone=jp?'Asia/Tokyo':'America/New_York',date=dateAt(now,zone);if(/^\d{8}$/.test(symbol))return dateAt(now,'Asia/Tokyo');const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',hourCycle:'h23'}).format(now));return hour>=(jp?16:17)?date:new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10);}
-function baseline(state,a,today){const records=Object.values(state.records).filter(r=>r.asOf<=today).sort((a,b)=>b.asOf.localeCompare(a.asOf));const record=records.find(r=>r.entries.some(e=>e.id===a.id&&e.value!==null));let base={date:a.startDate,value:null,cost:a.cost,quantity:a.quantity,enteredAt:null,stampKind:'none'};if(record){const e=record.entries.find(e=>e.id===a.id);base={date:record.asOf,value:e.value,cost:e.cost,quantity:e.quantity,enteredAt:e.enteredAt||record.updatedAt,stampKind:e.enteredAt&&e.enteredAtKind!=='saved'?'entered':'saved'};}const explicit=(a.bases||[]).filter(b=>b.date<=today).sort((a,b)=>b.date.localeCompare(a.date))[0];if(explicit&&(explicit.date>base.date||explicit.date===base.date&&(!explicit.enteredAt||!base.enteredAt||explicit.enteredAt>=base.enteredAt)))base={...explicit,enteredAt:explicit.enteredAt||null,stampKind:explicit.enteredAt?'entered':'none'};return base;}
+function baseline(state,a,today,history=AssetHistory.index(state,today,{includeEstimates:true})){
+ const row = history.get(a.id)?.at(-1);
+ return row || {date:a.startDate,value:null,cost:a.cost,quantity:a.quantity,enteredAt:null,stampKind:'none'};
+}
 async function liveView(state,getQuote,now=new Date()){
  const today=dateAt(now,'Asia/Tokyo'),memo=new Map();
+ const history = AssetHistory.index(state,today,{includeEstimates:true});
  const get=(symbol)=>{const date=closeDate(symbol,now),key=symbol+':'+date;if(!memo.has(key))memo.set(key,Promise.resolve().then(()=>getQuote(symbol,date)));return memo.get(key);};
  const assets=state.assets.filter(a=>a.startDate<=today&&(!a.endMonth||today.slice(0,7)<a.endMonth));let index=0;const entries=new Array(assets.length);
- async function worker(){while(index<assets.length){const i=index++,a=assets[i],b=baseline(state,a,today),p=project({...a,bases:[b]},today);const e={...a,value:invest(a.type)?p.value:b.value,cost:invest(a.type)?p.cost:AssetChoices.isPension(a)?b.cost:null,quantity:invest(a.type)?p.quantity:b.quantity,source:invest(a.type)&&p.events.length?'estimated':'manual',balanceDate:b.value===null?null:b.date,enteredAt:b.enteredAt,stampKind:b.stampKind,liveStatus:invest(a.type)?'no-symbol':'manual',reference:null};if(invest(a.type)){const symbol=symbolFor(a);e.symbol=symbol;if(symbol){try{const q=await get(symbol);e.quote=q;const qty=e.quantity;if(qty!==null&&qty!==undefined){const value=Math.round(qty/q.unit*q.price*q.fx);if(!Number.isSafeInteger(value)||value<0||value>1e12)throw Error('評価額が範囲外です。');e.value=value;e.source='market';e.liveStatus='updated';}else{e.liveStatus='quantity-required';e.liveMessage=p.events.length?'積立後の保有数量・口数を更新してください。':'保有数量・口数を入力すると評価額も更新できます。';}}catch(error){e.liveStatus='failed';e.liveMessage='価格を取得できませんでした。最後の入力額・積立概算を表示します。';}}else e.liveMessage='銘柄・投資信託コードを設定してください。';}entries[i]=e;}}
+ async function worker(){while(index<assets.length){const i=index++,a=assets[i],b=baseline(state,a,today,history),p=project({...a,bases:[b]},today);const e={...a,value:invest(a.type)?p.value:b.value,cost:invest(a.type)?p.cost:AssetChoices.isPension(a)?b.cost:null,quantity:invest(a.type)?p.quantity:b.quantity,source:invest(a.type)&&p.events.length?'estimated':'manual',balanceDate:b.value===null?null:b.date,enteredAt:b.enteredAt,stampKind:b.stampKind,liveStatus:invest(a.type)?'no-symbol':'manual',reference:null};if(invest(a.type)){const symbol=symbolFor(a);e.symbol=symbol;if(symbol){try{const q=await get(symbol);e.quote=q;const qty=e.quantity;if(qty!==null&&qty!==undefined){const value=Math.round(qty/q.unit*q.price*q.fx);if(!Number.isSafeInteger(value)||value<0||value>1e12)throw Error('評価額が範囲外です。');e.value=value;e.source='market';e.liveStatus='updated';}else{e.liveStatus='quantity-required';e.liveMessage=p.events.length?'積立後の保有数量・口数を更新してください。':'保有数量・口数を入力すると評価額も更新できます。';}}catch(error){e.liveStatus='failed';e.liveMessage='価格を取得できませんでした。最後の入力額・積立概算を表示します。';}}else e.liveMessage='銘柄・投資信託コードを設定してください。';}entries[i]=e;}}
  await Promise.all(Array.from({length:Math.min(3,assets.length)},worker));return {asOf:today,updatedAt:now.toISOString(),revision:state.revision,confirmed:false,entries};
 }
 module.exports={symbolFor,closeDate,baseline,liveView};
