@@ -3,7 +3,7 @@
 globalThis.AssetForecast = (() => {
   const labels = Object.freeze({cash:'現金',stock:'株式',bond:'債券'});
   const rates = Object.freeze({cash:0,stock:7,bond:3});
-  const defaults = Object.freeze({enabled:false,birthday:'',age:65,rates,overrides:Object.freeze({})});
+  const defaults = Object.freeze({enabled:false,includeContributions:false,birthday:'',age:65,rates,overrides:Object.freeze({})});
   const earliestBirthday = '1900-01-01';
   const rateLimit = 100;
   const maxAge = 120;
@@ -40,12 +40,19 @@ globalThis.AssetForecast = (() => {
     }));
     const overrides = Object.entries(input?.overrides || {}).filter(([id,key]) =>
       /^[-\w]{1,80}$/.test(id) && Object.hasOwn(labels,key));
-    return {enabled,birthday,age,rates:parsedRates,overrides:Object.fromEntries(overrides)};
+    return {enabled,includeContributions:input?.includeContributions===true,birthday,age,rates:parsedRates,overrides:Object.fromEntries(overrides)};
+  }
+
+  function targetBirthday(birthday, age) {
+    const birth = fromDate(birthday);
+    return anniversary(birth,birth.getUTCFullYear()+age);
   }
 
   function yearsUntilAge(birthday, today, age) {
-    const birth = fromDate(birthday);
-    const target = anniversary(birth,birth.getUTCFullYear()+age);
+    return yearsUntil(targetBirthday(birthday,age),today);
+  }
+
+  function yearsUntil(target, today) {
     const start = fromDate(today);
     if (start >= target) return 0;
     let years = target.getUTCFullYear()-start.getUTCFullYear();
@@ -90,19 +97,32 @@ globalThis.AssetForecast = (() => {
 
   function calculate(entries, settings, today, valueFor) {
     if (!settings.enabled || !settings.birthday) return null;
-    const years = yearsUntilAge(settings.birthday,today,settings.age);
-    const totals = {cash:0,stock:0,bond:0};
+    const target = targetBirthday(settings.birthday,settings.age);
+    const years = yearsUntil(target,today);
+    const through = isoDate(target);
+    const compound = (key,years) => (1+settings.rates[key]/100)**years;
+    const remainingYears = new Map();
+    let total = 0;
     let count = 0;
+    let hasContributions = false;
     for (const row of entries) {
       const value = valueFor(row);
-      if (!Number.isFinite(value)) continue;
       const key = classFor(row,settings.overrides);
-      totals[key] += value;
-      count++;
+      if (Number.isFinite(value)) {
+        total += value*compound(key,years);
+        count++;
+      }
+      if (!settings.includeContributions || !years || !row.plans?.length) continue;
+      const lastDay = row.endMonth ? isoDate(new Date(fromDate(row.endMonth+'-01').getTime()-86400000)) : through;
+      const events = AssetProjection.contributions(row.plans,today,lastDay < through ? lastDay : through);
+      for (const event of events) {
+        if (!remainingYears.has(event.date)) remainingYears.set(event.date,yearsUntil(target,event.date));
+        total += event.total*compound(key,remainingYears.get(event.date));
+        hasContributions = true;
+      }
     }
-    const total = Object.keys(totals).reduce((sum,key) =>
-      sum+totals[key]*(years === 0 ? 1 : (1+settings.rates[key]/100)**years),0);
-    return {value:count ? Math.round(total) : null,partial:count > 0 && count < entries.length,reached:years === 0};
+    const known = count > 0 || hasContributions;
+    return {value:known ? Math.round(total) : null,partial:known && count < entries.length,reached:years === 0};
   }
 
   return {defaults,labels,earliestBirthday,rateLimit,maxAge,validate,yearsUntilAge,classify,classFor,startingValue,calculate};

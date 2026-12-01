@@ -356,7 +356,7 @@ function forecastSummary(entries){
  const recorded=historyIndex(),all=historyIndex(true);
  const result=AssetForecast.calculate(entries,forecastSettings,today,row=>AssetForecast.startingValue(row,recorded,all));
  const label=forecastSettings.age+(result.reached?'歳到達済みの現在額':'歳時点の予測');
- const caption=result.partial?'（入力済み分）':'';
+ const caption=result.partial?(forecastSettings.includeContributions?'（試算できる分）':'（入力済み分）'):'';
  return `<p class="forecast-summary"><span>${label}<small>${caption}</small></span><strong>${result.value===null?(entries.length?'残高未入力':'対象資産なし'):moneyView(result.value)}</strong></p>`;
 }
 function home(){
@@ -556,7 +556,7 @@ function apiPanel(){
 }
 function forecastPanel(){
  const {labels,earliestBirthday,rateLimit,maxAge,classFor}=AssetForecast;
- const {enabled,birthday,age,rates,overrides}=forecastSettings;
+ const {enabled,includeContributions,birthday,age,rates,overrides}=forecastSettings;
  const assets=state.assets.filter(asset=>!asset.endMonth||asset.endMonth>today.slice(0,7));
  const classes=Object.entries(labels);
  const classifications=assets.map(asset=>{
@@ -571,8 +571,9 @@ function forecastPanel(){
  return `<form class="stack settings-form" data-forecast-settings>
   <div class="forecast-setting-top">
    <label class="choice-toggle"><input type="checkbox" name="enabled" ${enabled?'checked':''}>資産総額に表示</label>
-   ${help('資産予測の計算方法','現在の実績残高を指定した年齢まで年率一定の複利で運用した場合の円建て試算です。積立や追加投資、税金・手数料、今後の為替や物価の変動は含めません。残高画面の確定拠出年金の表示設定を反映します。')}
+   ${help('資産予測の計算方法','現在の実績残高を指定した年齢まで、年率一定の複利で運用した場合の円建て試算です。積立を含めると、今後の積立額を拠出日から運用します。税金・手数料、今後の為替や物価の変動は含めません。残高画面の確定拠出年金の表示設定を反映します。')}
   </div>
+  <label class="choice-toggle"><input type="checkbox" name="includeContributions" ${includeContributions?'checked':''}>登録済みの積立を続ける</label>
   <div class="forecast-dates">
    <label>誕生日<input type="date" name="birthday" min="${earliestBirthday}" max="${today}" value="${birthday}" ${enabled?'required':''}></label>
    <label>予測する年齢<span class="forecast-input"><input type="number" name="age" min="1" max="${maxAge}" inputmode="numeric" value="${age}" required><span>歳</span></span></label>
@@ -953,7 +954,7 @@ root.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;const
    if(!field.selectedOptions[0].defaultSelected)overrides[field.dataset.forecastAsset]=field.value;
   }
   const settings={
-   enabled:data.has('enabled'),birthday:data.get('birthday'),age:Number(data.get('age')),
+   enabled:data.has('enabled'),includeContributions:data.has('includeContributions'),birthday:data.get('birthday'),age:Number(data.get('age')),
    rates:Object.fromEntries(Object.keys(AssetForecast.labels).map(key=>[key,Number(data.get(key))])),
    overrides
   };
@@ -966,7 +967,7 @@ root.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;const
    if(!response.ok)throw Error(saved.error);
    forecastSettings=saved.settings;
    for(const field of f.elements){
-    if(field.type==='checkbox')field.defaultChecked=settings.enabled;
+    if(field.type==='checkbox')field.defaultChecked=data.has(field.name);
     else if(field.tagName==='SELECT'){
      for(const option of field.options)option.defaultSelected=option.value===data.get(field.name);
     }else if(field.tagName==='INPUT')field.defaultValue=data.get(field.name);
