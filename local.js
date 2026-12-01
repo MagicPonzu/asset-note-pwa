@@ -1,10 +1,18 @@
 'use strict';
 globalThis.AssetLocal = (() => {
-  let database;
+  const modeKey = 'asset-note-mobile-demo-mode';
+  const demo = (() => {
+    try { return localStorage.getItem(modeKey) === '1'; }
+    catch { return false; }
+  })();
+  let database, seed;
+  function setMode(useDemo) {
+    localStorage.setItem(modeKey,useDemo?'1':'0');
+  }
   function open() {
     if (database) return database;
     database = new Promise((resolve, reject) => {
-      const request = indexedDB.open('asset-note-mobile', 1);
+      const request = indexedDB.open(demo?'asset-note-mobile-demo':'asset-note-mobile', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('records');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -22,7 +30,7 @@ globalThis.AssetLocal = (() => {
       const read = store.get('portfolio');
       read.onsuccess = () => {
         try {
-          value = operation(read.result ?? AssetDomain.empty(), store);
+          value = operation(read.result ?? (demo ? (seed ??= AssetDemo.create()) : AssetDomain.empty()), store);
         } catch (error) {
           failure = error;
           tx.abort();
@@ -62,6 +70,7 @@ globalThis.AssetLocal = (() => {
   async function request(path, options = {}) {
     try {
       if (path === '/api/quote-settings') {
+        if (demo) return options.method==='POST' ? response({error:'デモモードではAPIキーを使いません。'},400) : response({configured:false});
         if (options.method === 'POST') {
           const input = JSON.parse(options.body), key = (input.key || '').trim();
           if (!/^[A-Za-z0-9]{0,128}$/.test(key) || key.toLowerCase() === 'demo') throw Error('本人用の無料APIキーを入力してください。');
@@ -73,6 +82,7 @@ globalThis.AssetLocal = (() => {
       if (path.startsWith('/api/quote?')) return response({error:'月次記録の自動価格取得は未対応です。評価日時点の円評価額を手入力してください。'},400);
       if (path === '/api/action') {
         const input = JSON.parse(options.body);
+        if (demo && input.action?.type==='restore') return response({error:'バックアップの復元は通常データで行ってください。'},400);
         const state = await transaction('readwrite', (prior, store) => {
           if (prior.revision !== input.revision) {
             throw Object.assign(new Error('別の画面で変更されました。データを再読み込みしてください。'), {status:409});
@@ -85,9 +95,10 @@ globalThis.AssetLocal = (() => {
       }
       const state = await transaction('readonly', state => AssetDomain.validate(state));
       if (path === '/api/state') {
-        return response({state,version:10,profile:'local',symbols:Object.fromEntries(state.assets.map(a => [a.id,AssetLive.symbolFor(a)]))});
+        return response({state,version:10,profile:demo?'demo':'local',symbols:Object.fromEntries(state.assets.map(a => [a.id,AssetLive.symbolFor(a)]))});
       }
       if (path === '/api/live') {
+        if (demo) return response(await AssetLive.liveView(state,null));
         const errors = new Map();
         const view = await AssetLive.liveView(state, async symbol => {
           try { return await quotes.quote(symbol); }
@@ -111,6 +122,7 @@ globalThis.AssetLocal = (() => {
     }
   }
   async function download() {
+    if (demo) throw Error('バックアップの書き出しは通常データで行ってください。');
     const state = await transaction('readonly', state => state);
     const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], {type:'application/json'}));
     const link = document.createElement('a');
@@ -121,6 +133,6 @@ globalThis.AssetLocal = (() => {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
-  return {request, download};
+  return {request, download, setMode, demo};
 })();
 
