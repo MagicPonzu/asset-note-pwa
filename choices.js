@@ -3,6 +3,16 @@
 const kinds=['現金・預金','米国株・ETF','投資信託','持株会','ポイント','その他'];
 const accounts=['預金','預り金','残金','特定・一般','NISA','DC（企業型確定拠出年金）','iDeCo','持株会','ポイント','その他'];
 const institutions=['SBI証券','野村證券','三井住友銀行','PayPay','JR東日本'];
+const institutionGroups = {
+ '銀行':['三菱UFJ銀行','三井住友銀行','みずほ銀行','りそな銀行','ゆうちょ銀行','楽天銀行','住信SBIネット銀行','PayPay銀行','ソニー銀行','イオン銀行','セブン銀行','auじぶん銀行'],
+ '証券会社':['SBI証券','楽天証券','マネックス証券','松井証券','野村證券','大和証券','SMBC日興証券','三菱UFJ eスマート証券','三菱UFJモルガン・スタンレー証券'],
+ '決済・ポイント':['PayPay','JR東日本','楽天ペイ','d払い','au PAY','メルペイ','Vポイント','Ponta','WAON'],
+ '年金・保険':['日本生命','第一生命','明治安田生命','住友生命','日本インベスター・ソリューション・アンド・テクノロジー（JIS&T）','日本レコード・キーピング・ネットワーク（NRK）'],
+ 'その他':[]
+};
+function institutionGroup(name){
+ return Object.keys(institutionGroups).find(group=>institutionGroups[group].includes(name)) || 'その他';
+}
 function isPension(asset){
  const label = [asset.account,asset.name,asset.typeLabel].filter(Boolean).join(' ').normalize('NFKC');
  return /ideco|確定拠出|(?:^|\s)DC(?:$|\s|[（(])|企業型DC/i.test(label);
@@ -15,5 +25,5 @@ function get(state){
  }
  const assets=state.assets||[],unique=list=>[...new Set(list)];return {institution:unique([...assets.map(a=>a.institution),...institutions]).map(name=>({name,hidden:false})),type:unique([...kinds,...assets.map(a=>a.typeLabel||a.type),pensionType.name]).map(name=>name===pensionType.name?{...pensionType}:{name,kind:assets.find(a=>a.typeLabel===name)?.type||name,hidden:false}),account:unique([...accounts,...assets.map(a=>a.account)]).map(name=>({name,hidden:false}))};}
 function visible(state,category,selected){const list=get(state)[category].filter(v=>!v.hidden).map(v=>v.name);if(selected&&!list.includes(selected))list.push(selected);return list;}
-return {get,visible,kinds,accounts,isPension};
+return {get,visible,kinds,accounts,isPension,institutionGroups,institutionGroup};
 });

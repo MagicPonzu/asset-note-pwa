@@ -72,3 +72,83 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 #asset-app .observations li > span { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
 #asset-app .observations li small { display: block; color: var(--muted); margin-top: 2px; }
 #asset-app .trend-detail details { margin-top: 10px; }
+
+#asset-app nav { gap: 4px; padding-inline: 8px; }
+#asset-app nav button { font-size: clamp(.66rem, 3vw, .79rem); min-width: 0; }
+#asset-app .balance-detail {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+#asset-app .balance-detail .asset-name { min-width: 0; overflow-wrap: anywhere; }
+#asset-app .balance-chevron { color: var(--muted); font-size: 1.25rem; }
+#asset-app .balance-actions {
+  justify-content: space-between;
+  align-items: center;
+  gap: 5px 10px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+#asset-app .balance-actions .live-reference { flex: 1 1 7rem; margin: 0; line-height: 1.45; }
+#asset-app .balance-entry {
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 0;
+  color: #006b8d;
+  background: var(--pale);
+  font-size: .875rem;
+}
+#asset-app .allocation-section .donut-layout {
+  grid-template-rows: auto;
+  height: auto;
+  gap: 6px 16px;
+  align-items: center;
+}
+#asset-app .allocation-section .legend { height: auto; max-height: 17rem; }
+#asset-app .allocation-section .allocation-chart { align-self: center; width: min(190px, 100%); }
+#asset-app .allocation-popover { max-height: min(20rem, 46vh); margin-top: 8px; }
+#asset-app .allocation-popover[hidden] { display: none; }
+#asset-app .title-with-help { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+#asset-app .inline-help { display: inline-block; vertical-align: middle; }
+#asset-app .inline-help > summary {
+  display: inline-grid;
+  list-style: none;
+  place-items: center;
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 50%;
+  background: var(--pale);
+  color: var(--brand);
+  font-size: .875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+#asset-app .inline-help > summary::-webkit-details-marker { display: none; }
+#asset-app .inline-help > p { padding: 6px 0; max-width: 36rem; }
+#asset-app .settings-page { gap: 10px; }
+#asset-app .settings-page > .row { margin-bottom: 6px; }
+#asset-app .settings-section { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+#asset-app .settings-section > summary { padding: 14px 16px; cursor: pointer; font-weight: 650; }
+#asset-app .settings-section[open] > summary { border-bottom: 1px solid var(--line); }
+#asset-app .settings-body { display: grid; gap: 10px; padding: 12px 14px; }
+#asset-app .settings-body .settings-form { gap: 10px; }
+#asset-app .settings-form > button { justify-self: start; }
+#asset-app .settings-section small { color: var(--muted); font-weight: 400; }
+#asset-app .settings-subsection > summary { padding: 10px 12px; }
+#asset-app .settings-subsection > .settings-body { gap: 0; }
+#asset-app .choice-toggle { display: flex; align-items: center; min-height: 44px; gap: 10px; flex: 1; margin: 0; }
+#asset-app .choice-toggle > input { width: 19px; height: 19px; min-height: 0; flex-shrink: 0; accent-color: var(--brand); }
+#asset-app .choice-toggle span { overflow-wrap: anywhere; }
+#asset-app .choice-toggle small { display: block; }
+#asset-app .settings-about { display: grid; gap: 12px; margin: 0; }
+#asset-app .settings-about dt { font-weight: 650; }
+#asset-app .settings-about dd { margin: 4px 0 0; color: var(--muted); }
+@container (max-width: 435px) {
+  #asset-app .allocation-section .donut-layout { grid-template-columns: minmax(0,1fr); }
+}
