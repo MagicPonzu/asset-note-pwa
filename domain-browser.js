@@ -20,7 +20,7 @@ function empty(){return {schema:1,revision:0,assets:[],records:{},audit:[]};}
 function validate(state){
  if(!state||state.schema!==1||!Number.isSafeInteger(state.revision)||state.revision<0||!Array.isArray(state.assets)||state.assets.length>1000||!state.records||typeof state.records!=='object'||Array.isArray(state.records)||!Array.isArray(state.audit))fail('対応していないデータ形式です。');
  if(state.choices!==undefined){if(!state.choices||typeof state.choices!=='object'||Array.isArray(state.choices))fail('選択肢の設定が不正です。');for(const category of ['institution','type','account']){const list=state.choices[category];if(!Array.isArray(list)||list.length>300)fail('選択肢は分類ごとに300件までです。');const seen=new Set();for(const v of list){if(!v||typeof v!=='object')fail('選択肢の設定が不正です。');const name=text(v.name,'選択肢');if(name!==v.name||seen.has(name)||typeof v.hidden!=='boolean'||category==='type'&&!types.includes(v.kind))fail('選択肢の設定が不正です。');seen.add(name);}}}
- const ids=new Set();for(const a of state.assets){if(typeof a.id!=='string'||!/^[-\w]{1,80}$/.test(a.id)||ids.has(a.id))fail('資産IDが不正です。');ids.add(a.id);text(a.name,'資産名');text(a.institution,'金融機関');text(a.account,'口座区分');if(a.typeLabel!==undefined)text(a.typeLabel,'資産種類');if(!types.includes(a.type)||!['JPY','USD','OTHER'].includes(a.currency)||!dateValid(a.startDate))fail('資産の分類・登録日が不正です。');money(a.cost);quantity(a.quantity);if(a.portfolioGroup!==undefined&&(typeof a.portfolioGroup!=='string'||a.portfolioGroup.length>80))fail('銘柄グループは80文字以内にしてください。');if(a.hidden!==undefined&&typeof a.hidden!=='boolean')fail('表示設定が不正です。');if(a.endMonth!==undefined&&a.endMonth!==''&&(!monthValid(a.endMonth)||a.endMonth<a.startDate.slice(0,7)))fail('管理終了月が不正です。');if(a.symbol!==undefined&&!/^(?:[A-Z0-9][A-Z0-9.-]{0,14})?$/.test(a.symbol))fail('ティッカーが不正です。');for(const [key,field,check] of [['bases','date',checkBase],['plans','month',checkPlan]]){if(a[key]!==undefined){if(!Array.isArray(a[key])||a[key].length>1200)fail('設定件数が不正です。');const seen=new Set();for(const item of a[key]){check(item);if(seen.has(item[field]))fail('適用日が重複しています。');seen.add(item[field]);if((key==='bases'?item.date:item.month+'-01')< (key==='bases'?a.startDate:a.startDate.slice(0,7)+'-01'))fail('管理開始前の設定です。');}}}}
+ const ids=new Set();for(const a of state.assets){if(typeof a.id!=='string'||!/^[-\w]{1,80}$/.test(a.id)||ids.has(a.id))fail('資産IDが不正です。');ids.add(a.id);text(a.name,'資産名');text(a.institution,'金融機関');text(a.account,'口座区分');if(a.typeLabel!==undefined)text(a.typeLabel,'資産種類');if(!types.includes(a.type)||!['JPY','USD','OTHER'].includes(a.currency)||!dateValid(a.startDate))fail('資産の分類・登録日が不正です。');money(a.cost);quantity(a.quantity);if(a.portfolioGroup!==undefined&&(typeof a.portfolioGroup!=='string'||a.portfolioGroup.length>80))fail('銘柄グループは80文字以内にしてください。');if(a.logoOverride!==undefined&&(typeof a.logoOverride!=='string'||!/^[a-z0-9-]{1,40}$/.test(a.logoOverride)))fail('資産アイコンが不正です。');if(a.hidden!==undefined&&typeof a.hidden!=='boolean')fail('表示設定が不正です。');if(a.endMonth!==undefined&&a.endMonth!==''&&(!monthValid(a.endMonth)||a.endMonth<a.startDate.slice(0,7)))fail('管理終了月が不正です。');if(a.symbol!==undefined&&!/^(?:[A-Z0-9][A-Z0-9.-]{0,14})?$/.test(a.symbol))fail('ティッカーが不正です。');for(const [key,field,check] of [['bases','date',checkBase],['plans','month',checkPlan]]){if(a[key]!==undefined){if(!Array.isArray(a[key])||a[key].length>1200)fail('設定件数が不正です。');const seen=new Set();for(const item of a[key]){check(item);if(seen.has(item[field]))fail('適用日が重複しています。');seen.add(item[field]);if((key==='bases'?item.date:item.month+'-01')< (key==='bases'?a.startDate:a.startDate.slice(0,7)+'-01'))fail('管理開始前の設定です。');}}}}
  if(Object.keys(state.records).length>1200)fail('記録数が多すぎます。');
  for(const [month,r]of Object.entries(state.records)){if(!monthValid(month)||!dateValid(r.asOf)||!r.asOf.startsWith(month)||typeof r.confirmed!=='boolean'||!Array.isArray(r.entries)||r.entries.length>1000||typeof r.updatedAt!=='string')fail('月次記録が不正です。');const seen=new Set();for(const e of r.entries){if(!ids.has(e.id)||seen.has(e.id))fail('月次記録の資産IDが不正です。');seen.add(e.id);money(e.value);money(e.cost);quantity(e.quantity);if(e.enteredAt!==undefined&&(typeof e.enteredAt!=='string'||!Number.isFinite(Date.parse(e.enteredAt))))fail('入力日時が不正です。');if(e.reference!==undefined&&e.reference!==null&&(typeof e.reference!=='string'||e.reference.length>500))fail('価格参照情報が不正です。');if(!['manual','estimated','market'].includes(e.source)||typeof e.name!=='string'||!types.includes(e.type))fail('評価情報が不正です。');text(e.institution,'金融機関');text(e.account,'口座');if(e.typeLabel!==undefined)text(e.typeLabel,'資産種類');if(r.confirmed&&e.value===null)fail('未入力の確定記録は読み込めません。');}if(r.confirmed&&!r.entries.length)fail('空の確定記録は読み込めません。');}
  return state;
@@ -34,6 +34,7 @@ function change(current,action,now=new Date().toISOString()){
   if(!types.includes(p.type)||!dateValid(p.startDate)||!['JPY','USD','OTHER'].includes(p.currency))fail('種類・通貨・管理開始日を確認してください。');
   const asset={id:randomUUID(),name:text(p.name,'資産名'),institution:text(p.institution,'金融機関'),account:Choices.normalizeAccount(text(p.account,'口座区分')),type:p.type,currency:p.currency,startDate:p.startDate,cost:tracksCost(p)?money(p.cost??null):null,quantity:quantity(p.quantity??null)};
   if(p.typeLabel){const label=text(p.typeLabel,'資産種類'),choice=Choices.get(next).type.find(v=>v.name===label&&!v.hidden);if(!choice||choice.kind!==asset.type)fail('資産種類の選択肢を選び直してください。');asset.typeLabel=label;}
+  if(p.symbol)asset.symbol=String(p.symbol).trim().toUpperCase();
   const value = money(p.value ?? null);
   if (value !== null) {
    asset.bases = [{date:asset.startDate,value,cost:asset.cost,quantity:asset.quantity,enteredAt:now}];
@@ -88,7 +89,13 @@ function change(current,action,now=new Date().toISOString()){
   const a=next.assets.find(a=>a.id===p.id);if(!a||!canPlan(a))fail('積立に対応する資産を選択してください。');
   if(action.type==='setBase'){checkBase(p.base);if(p.base.date<a.startDate)fail('管理開始日以降を指定してください。');a.bases=[...(a.bases||[]).filter(b=>b.date!==p.base.date),{date:p.base.date,value:p.base.value,cost:p.base.cost,quantity:p.base.quantity,enteredAt:now}];}
   else{checkPlan(p.plan);if(p.plan.employerAmount>0&&!Choices.isPension(a))fail('会社拠出は確定拠出年金の資産に設定してください。');if(p.plan.month<a.startDate.slice(0,7))fail('管理開始月以降を指定してください。');a.plans=[...(a.plans||[]).filter(v=>v.month!==p.plan.month),{...p.plan}];}detail=a.id;
-  }else if(action.type==='editAsset'){
+  }else if(action.type==='setAssetIcon'){
+  const asset=next.assets.find(row=>row.id===p.id);
+  if(!asset||typeof p.icon!=='string'||!AssetLogos.canChoose(p.icon))fail('アイコンを選び直してください。');
+  if(p.icon)asset.logoOverride=p.icon;
+  else delete asset.logoOverride;
+  detail=asset.id;
+ }else if(action.type==='editAsset'){
  const a=next.assets.find(a=>a.id===p.id);if(!a)fail('資産がありません。');a.name=text(p.name,'資産名');a.institution=text(p.institution,'金融機関');a.account=Choices.normalizeAccount(text(p.account,'口座区分'));if(p.typeLabel!==undefined&&p.typeLabel!==(a.typeLabel||a.type)){
   const choice=Choices.get(next).type.find(v=>v.name===p.typeLabel&&!v.hidden);
   if(!choice)fail('資産種類を選び直してください。');
@@ -135,12 +142,61 @@ function baseline(state,a,today,history=AssetHistory.index(state,today,{includeE
  return row || {date:a.startDate,value:null,cost:a.cost,quantity:a.quantity,enteredAt:null,stampKind:'none'};
 }
 async function liveView(state,getQuote,now=new Date()){
- const today=dateAt(now,'Asia/Tokyo'),memo=new Map();
- const history = AssetHistory.index(state,today,{includeEstimates:true});
- const get=(symbol)=>{const date=closeDate(symbol,now),key=symbol+':'+date;if(!memo.has(key))memo.set(key,Promise.resolve().then(()=>getQuote(symbol,date)));return memo.get(key);};
- const assets=state.assets.filter(a=>a.startDate<=today&&(!a.endMonth||today.slice(0,7)<a.endMonth));let index=0;const entries=new Array(assets.length);
- async function worker(){while(index<assets.length){const i=index++,a=assets[i],b=baseline(state,a,today,history),p=project({...a,bases:[b]},today),canPlan=invest(a.type)||AssetChoices.isPension(a);const e={...a,value:canPlan?p.value:b.value,cost:canPlan?p.cost:null,quantity:canPlan?p.quantity:b.quantity,source:canPlan&&p.events.length?'estimated':'manual',balanceDate:b.value===null?null:b.date,enteredAt:b.enteredAt,stampKind:b.stampKind,liveStatus:invest(a.type)&&getQuote?'no-symbol':'manual',reference:null};if(invest(a.type)&&getQuote){const symbol=symbolFor(a);e.symbol=symbol;if(symbol){try{const q=await get(symbol);e.quote=q;const qty=e.quantity;if(qty!==null&&qty!==undefined){const value=Math.round(qty/q.unit*q.price*q.fx);if(!Number.isSafeInteger(value)||value<0||value>1e12)throw Error('評価額が範囲外です。');e.value=value;e.source='market';e.liveStatus='updated';}else{e.liveStatus='quantity-required';e.liveMessage=p.events.length?'積立後の保有数量・口数を更新してください。':'保有数量・口数を入力すると評価額も更新できます。';}}catch(error){e.liveStatus='failed';e.liveMessage='価格を取得できませんでした。最後の入力額・積立概算を表示します。';}}else e.liveMessage='銘柄・投資信託コードを設定してください。';}entries[i]=e;}}
- await Promise.all(Array.from({length:Math.min(3,assets.length)},worker));return {asOf:today,updatedAt:now.toISOString(),revision:state.revision,confirmed:false,entries};
+ const today=dateAt(now,'Asia/Tokyo');
+ const history=AssetHistory.index(state,today,{includeEstimates:true});
+ const memo=new Map();
+ function get(symbol){
+  if(!memo.has(symbol))memo.set(symbol,Promise.resolve().then(()=>getQuote(symbol,closeDate(symbol,now))));
+  return memo.get(symbol);
+ }
+ const assets=state.assets.filter(asset=>AssetHistory.active(asset,today));
+ const entries=new Array(assets.length);
+ let index=0;
+ async function worker(){
+  while(index<assets.length){
+   const i=index++, asset=assets[i], base=baseline(state,asset,today,history);
+   const planned=AssetDomain.canPlan(asset)&&asset.plans?.length;
+   const projected=planned?project({...asset,bases:[base]},today):base;
+   const events=projected.events||[];
+   const row={...asset,value:projected.value,cost:AssetDomain.tracksCost(asset)?projected.cost:null,
+    quantity:projected.quantity,source:events.length&&projected.value!==null?'estimated':'manual',
+    balanceDate:base.value===null?null:base.date,enteredAt:base.enteredAt,stampKind:base.stampKind,
+    liveStatus:'manual',reference:null};
+   entries[i]=row;
+   if(!invest(asset.type)||!getQuote)continue;
+   const symbol=symbolFor(asset);
+   row.symbol=symbol;
+   if(!symbol){
+    row.liveStatus='no-symbol';
+    row.liveMessage='銘柄コードを設定してください。';
+    continue;
+   }
+   try{
+    const quote=await get(symbol);
+    row.quote=quote;
+    if(quote.cached&&base.enteredAt&&Date.parse(base.enteredAt)>quote.fetchedAt){
+     row.liveMessage='保存済みの株価より新しい手入力額を表示しています。';
+     continue;
+    }
+    const qty=row.quantity;
+    if(qty==null){
+     row.liveStatus='quantity-required';
+     row.liveMessage=events.length?'積立後の保有数量を入力してください。':'保有数量を入力すると円評価額を更新できます。';
+     continue;
+    }
+    const value=Math.round(qty/quote.unit*quote.price*quote.fx);
+    if(!Number.isSafeInteger(value)||value<0||value>1e12)throw Error('評価額が範囲外です。');
+    row.value=value;
+    row.source='market';
+    row.liveStatus='updated';
+   }catch(error){
+    row.liveStatus='failed';
+    row.liveMessage=error?.message||'価格を取得できませんでした。';
+   }
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(3,assets.length)},worker));
+ return {asOf:today,updatedAt:now.toISOString(),revision:state.revision,confirmed:false,entries};
 }
 module.exports={symbolFor,closeDate,baseline,liveView};
 

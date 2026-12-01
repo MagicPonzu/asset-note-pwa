@@ -95,28 +95,12 @@ globalThis.AssetLocal = (() => {
         });
         return response({state});
       }
-      const state = await transaction('readonly', state => AssetDomain.validate(state));
+      const state = await transaction('readonly', state => state);
       if (path === '/api/state') {
         return response({state,version:10,profile:demo?'demo':'local',symbols:Object.fromEntries(state.assets.map(a => [a.id,AssetLive.symbolFor(a)]))});
       }
       if (path === '/api/live') {
-        if (demo) return response(await AssetLive.liveView(state,null));
-        const errors = new Map();
-        const view = await AssetLive.liveView(state, async symbol => {
-          try { return await quotes.quote(symbol); }
-          catch(error) { errors.set(symbol,error.message); throw error; }
-        });
-        for (const row of view.entries) {
-          if (errors.has(row.symbol)) row.liveMessage = errors.get(row.symbol)+' 最終入力額・積立概算を表示します。';
-          if (row.quote?.stale) row.liveMessage = '取得失敗・上限のため保存済み価格を使用。'+row.quote.message;
-          if (row.quote?.cached && row.enteredAt && Date.parse(row.enteredAt) > row.quote.fetchedAt) {
-            const baseline = AssetLive.baseline(state,row,view.asOf);
-            const p = AssetProjection.project({...row,bases:[baseline]},view.asOf);
-            row.value = p.value; row.source = p.events.length ? 'estimated' : 'manual';
-            row.liveStatus = 'manual'; row.liveMessage = '保存済み価格より新しい手入力額を優先しています。';
-          }
-        }
-        return response(view);
+        return response(await AssetLive.liveView(state,demo?null:quotes.quote));
       }
       return response({error:'この操作は端末版に対応していません。'}, 404);
     } catch (error) {

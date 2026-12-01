@@ -68,8 +68,7 @@ globalThis.AssetHistory = (() => {
     return {asOf,entries};
   }
 
-  function monthly(state, through) {
-    const history = index(state, through);
+  function monthly(state, through, history = index(state, through)) {
     const first = [...history.values()].reduce((min, rows) =>
       rows[0].date < min ? rows[0].date : min, through);
     let [year, month] = first.slice(0,7).split('-').map(Number);

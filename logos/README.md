@@ -20,3 +20,44 @@
 - toyota.ico: https://global.toyota/favicon.ico
 - rakuten-point.ico: https://point.rakuten.co.jp/img/common/favicon.ico
 - nissay.ico: https://www.nissay.co.jp/favicon.ico
+
+## 同梱アイコンの出典
+
+institutions.png は各サイトが公開したアイコンを縮小した画像。
+
+- mufg-bank: https://www.bk.mufg.jp/shared2019/cmn/apple-touch-icon.png
+- mizuho: https://www.mizuhobank.co.jp/favicon.ico
+- resona: https://www.resonabank.co.jp/favicon.ico
+- japan-post: https://www.jp-bank.japanpost.jp/favicon.ico
+- rakuten-bank: https://www.rakuten-bank.co.jp/smartphone/bank.png
+- netbk: https://www.netbk.co.jp/favicon.ico
+- paypay-bank: https://www.paypay-bank.co.jp/favicon.ico
+- sony-bank: https://sonybank.jp/common/favicon/favicon_ios.png
+- aeon: https://www.aeonbank.co.jp/favicon.ico
+- seven: https://www.sevenbank.co.jp/shared2022/images/common/favicon/ico_favicon_180x180.png
+- jibun: https://www.jibunbank.co.jp/apple-touch-icon.png
+- rakuten-sec: https://www.rakuten-sec.co.jp/smartphone/img/securities.png
+- monex: https://www.monex.co.jp/favicon.ico
+- matsui: https://www.matsui.co.jp/apple-touch-icon.png
+- daiwa-sec: https://www.daiwa.jp/content/dam/daiwasecurities/sp/resource/images/apple-touch-icon.png
+- nikko-sec: https://www.smbcnikko.co.jp/app-files/img/symbol/apple-touch-icon.png
+- esmart: https://kabu.com/favicon.ico
+- mufg-ms: https://www.sc.mufg.jp/common/img/apple-touch-icon.png
+- daiichi: https://www.dai-ichi-life.co.jp/favicon.ico
+- meijiyasuda: https://www.meijiyasuda.co.jp/favicon.ico
+- sumitomo-life: https://www.sumitomolife.co.jp/favicon.ico
+- daiwa-am: https://www.daiwa-am.co.jp/assets/images/apple-touch-icon.png
+- amova: https://www.amova-am.com/files/favicons/apple-touch-icon.png?1748587803
+- blackrock: https://www.blackrock.com/favicon.ico
+- asset-one: https://www.am-one.co.jp/common/images/apple-touch-icon.png
+- sbi-am: https://www.sbiam.co.jp/favicon.ico
+- rakuten-am: https://www.rakuten-toushin.co.jp/assets/img/touch_icon.png
+- tesla: https://digitalassets.tesla.com/tesla-contents/image/upload/favicon.ico
+- amd: https://www.amd.com/content/dam/code/images/favicon/favicon.ico
+- netflix: https://assets.nflxext.com/us/ffe/siteui/common/icons/nficon2016.png
+- sony: https://www.sony.jp/favicon.ico
+- nintendo: https://www.nintendo.com/jp/apple-touch-icon-precomposed.png
+- softbank: https://group.softbank/themes/custom/sbg/favicon.ico
+- honda: https://global.honda/honda-touch-icon.png
+- fastretail: https://www.fastretailing.com/favicon/apple-touch-icon.png
+- visa: https://www.visa.co.jp/content/dam/VCOM/Brand/favicon.ico
