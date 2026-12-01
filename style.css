@@ -350,6 +350,11 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 #asset-app [data-balance-form] .balance-save { margin-top: 14px; }
 #asset-app .asset-detail-title { display: flex; align-items: center; gap: 11px; min-width: 0; }
 #asset-app .asset-detail-title > div { min-width: 0; overflow-wrap: anywhere; }
+#asset-app .asset-history-chart { display: block; width: 100%; max-width: 560px; height: auto; margin: 10px auto 0; }
+#asset-app .asset-history-chart text { fill: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+#asset-app .asset-history-chart line { stroke: var(--line); vector-effect: non-scaling-stroke; }
+#asset-app .asset-history-chart polyline { fill: none; stroke: var(--brand); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+#asset-app .asset-history-chart circle { fill: var(--paper); stroke: var(--brand); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 #asset-app .asset-detail-title .asset-logo { width: 44px; height: 44px; flex-basis: 44px; }
 #asset-app .asset-quote > summary { font-weight: 650; cursor: pointer; }
 #asset-app .asset-quote > dl,

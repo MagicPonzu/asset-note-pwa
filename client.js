@@ -714,6 +714,34 @@ function recurring(){
  </div>`;
 }
 function manage(){const a=state.assets.find(a=>a.id===selected);return `<div class="stack"><button data-page="detail" data-back>詳細に戻る</button><h2>資産情報の編集</h2><form class="panel" data-manage><div class="form-grid"><label>資産名<input name="name" required maxlength="80" value="${esc(a.name)}"></label><label>金融機関<select name="institution" required>${choiceOptions('institution',a.institution)}</select></label><label>資産種類<select name="typeLabel" aria-label="資産種類" required>${choiceOptions('type',typeLabel(a))}</select></label><label>口座区分<select name="account" required>${choiceOptions('account',a.account)}</select></label><label data-invest-only>銘柄グループ（任意）<input name="portfolioGroup" maxlength="80" value="${esc(a.portfolioGroup||'')}" placeholder="例：S&P500、NVIDIA"></label><label data-invest-only>銘柄・投資信託コード（任意）<input name="symbol" maxlength="15" value="${esc(a.symbol||resolvedSymbols[a.id]||'')}" placeholder="VOO、NVDAなど"></label></div><p class="error" data-error role="alert"></p><button class="primary save-asset-info" type="submit">資産情報を保存</button></form><details class="panel delete-panel"><summary>資産を削除</summary><p class="note">この資産の残高履歴と積立設定も削除されます。</p><button type="button" data-delete>この資産を削除</button><p class="error" data-delete-error role="alert"></p></details></div>`;}
+function assetHistoryChart(rows){
+ if(!rows.length)return '';
+ const title='<h3>評価額の推移</h3>';
+ if(hiddenAmounts)return `<section class="panel">${title}<p class="muted">金額を非表示中</p></section>`;
+
+ const left=64,right=342,top=12,bottom=126;
+ const first=rows[0],last=rows.at(-1),span=last.day-first.day;
+ const peak=Math.max(1,...rows.map(row=>row.value));
+ const rawStep=peak/3,order=Math.max(1,10**Math.floor(Math.log10(rawStep)));
+ const step=Math.ceil([1,2,2.5,5,10].find(factor=>factor*order>=rawStep)*order);
+ const y=value=>bottom-(bottom-top)*value/(step*3);
+ const x=day=>span?left+(right-left)*(day-first.day)/span:(left+right)/2;
+ const amountLabel=value=>value>=1e8?yenFormat.format(value/1e8)+'億円':
+  value>=1e4?yenFormat.format(value/1e4)+'万円':money(value);
+ const dateLabel=row=>row.date.replaceAll('-','/');
+
+ const grid=[0,1,2,3].map(i=>`<line x1="${left}" x2="${right}" y1="${y(i*step)}" y2="${y(i*step)}"/>
+  <text x="${left-8}" y="${y(i*step)+4}" text-anchor="end">${formatUnit(amountLabel(i*step),'tspan')}</text>`).join('');
+ const line=rows.length>1?`<polyline points="${rows.map(row=>x(row.day).toFixed(2)+','+y(row.value).toFixed(2)).join(' ')}"/>`:'';
+ const dots=(rows.length<=16?rows:[last]).map(row=>`<circle cx="${x(row.day)}" cy="${y(row.value)}" r="${row===last?3.5:2.5}">
+  <title>${esc(dateLabel(row)+' '+money(row.value))}</title>
+ </circle>`).join('');
+ const dates=span?`<text x="${left}" y="147">${dateLabel(first)}</text><text x="${right}" y="147" text-anchor="end">${dateLabel(last)}</text>`:
+  `<text x="${x(first.day)}" y="147" text-anchor="middle">${dateLabel(first)}</text>`;
+ return `<section class="panel">${title}<svg class="asset-history-chart" data-asset-history-chart viewBox="0 0 360 154"
+  role="img" aria-label="記録日ごとの評価額の推移">${grid}${line}${dots}${dates}</svg></section>`;
+}
+
 function detail(){
  const a=state.assets.find(asset=>asset.id===selected);
  const rows=historyIndex().get(a.id) || [];
@@ -734,6 +762,7 @@ function detail(){
    <p class="note">${latest ? '記録日 '+esc(latest.date) : '記録なし'}${latest && tracksCost(a) ? ' · 元本 '+moneyView(latest.cost) : ''}</p>
    <div class="actions"><button class="primary" data-balance="${a.id}">残高を入力</button><button data-page="manage">資産情報を編集</button>${AssetDomain.canPlan(a)?'<button data-page="recurring">毎月の積立を設定</button>':''}</div>
   </section>
+  ${assetHistoryChart(rows)}
   ${rows.length?`<section class="panel"><h3>残高の記録</h3><ul class="observations">${[...rows].reverse().map(row=>`<li><span><strong>${esc(row.date)}</strong><small>${tracksCost(a)?'元本 '+moneyView(row.cost):''}</small></span><strong>${moneyView(row.value)}</strong><button type="button" data-balance="${a.id}" data-balance-date="${esc(row.date)}" aria-label="${esc(row.date)}の残高を編集">編集</button></li>`).join('')}</ul></section>`:''}
   ${quotePanel}
  </div>`;
