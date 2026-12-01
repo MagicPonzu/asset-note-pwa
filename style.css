@@ -360,7 +360,7 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 }
 #asset-app .form-grid > label,
 #asset-app .forecast-dates > label { min-inline-size: 0; }
-#asset-app input[type="date"] {
+#asset-app input:is([type="date"],[type="month"]) {
   display: block;
   box-sizing: border-box;
   inline-size: 100%;
@@ -369,12 +369,13 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
   -webkit-appearance: none;
   appearance: none;
 }
-#asset-app input[type="date"]::-webkit-date-and-time-value {
+#asset-app input:is([type="date"],[type="month"])::-webkit-date-and-time-value {
   min-width: 0;
   text-align: left;
 }
 @media (max-width: 660px) {
-  #asset-app .form-grid { grid-template-columns: minmax(0, 1fr); }
+  #asset-app .form-grid,
+  #asset-app .forecast-dates { grid-template-columns: minmax(0, 1fr); }
 }
 #asset-app .delete-panel [data-delete] { margin-top: 8px; color: #ad2843; background: #faedf0; }
 
