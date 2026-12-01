@@ -283,3 +283,38 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
   box-sizing: border-box; position: fixed; z-index: 100; pointer-events: none;
   box-shadow: 0 5px 18px #17304530; font: inherit; opacity: .95;
 }
+
+#asset-app .balance-row .asset-logo {
+  width: 38px; height: 38px; flex-basis: 38px;
+}
+#asset-app .balance-breakdown { margin-top: 10px; }
+#asset-app .balance-breakdown > div { min-height: 36px; padding-block: 4px; }
+#asset-app .balance-breakdown dd { font-size: 1.06rem; }
+#asset-app .pension-eye { width: 33px; height: 33px; min-height: 33px; }
+#asset-app .pension-eye svg { width: 17px; height: 17px; }
+#asset-app .privacy-top {
+  padding: 4px 12px; border: 1px solid #b9ccd6; border-radius: 999px;
+  min-height: 34px; color: #345363; background: var(--paper);
+}
+#asset-app .privacy-top[aria-pressed=true] { color: #006b8d; background: var(--pale); border-color: #96bdce; }
+#asset-app .allocation-detail-value { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#asset-app .allocation-detail-value > strong { font-weight: 650; }
+#asset-app .allocation-detail-value .up { color: var(--up); }
+#asset-app .allocation-detail-value .down { color: var(--down); }
+#asset-app .allocation-popover .allocation-gain { margin: -5px 0 8px; font-size: 13px; }
+#asset-app .inline-help > button {
+  display: inline-grid; box-sizing: border-box; place-items: center;
+  width: 23px; height: 23px; min-width: 23px; min-height: 23px;
+  padding: 0; margin: 0; border: 0; line-height: 1;
+  color: var(--brand); background: var(--pale); border-radius: 50%; font-size: .75rem;
+}
+#asset-app .help-popup {
+  width: min(370px, calc(100vw - 36px)); max-height: calc(100dvh - 32px);
+  border: 1px solid var(--line); border-radius: 15px; padding: 0;
+  background: var(--paper); color: var(--ink); box-shadow: 0 8px 30px #17394e33;
+}
+#asset-app .help-popup::backdrop { background: #172d4255; }
+#asset-app .help-popup-box { padding: 14px 16px; }
+#asset-app .help-popup header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+#asset-app .help-popup header button { min-width: 40px; min-height: 40px; padding: 0; background: var(--pale); color: var(--ink); font-size: 21px; }
+#asset-app .help-popup-text { font-size: .9rem; line-height: 1.55; }

@@ -13,6 +13,18 @@ const institutionGroups = {
 function institutionGroup(name){
  return Object.keys(institutionGroups).find(group=>institutionGroups[group].includes(name)) || 'その他';
 }
+const suggestions = {
+ type:[
+  ['国内株式','その他'],['外国株式（米国以外）','その他'],
+  ['国内ETF','その他'],['REIT','その他'],['債券','その他'],
+  ['定期預金','現金・預金'],['外貨預金','現金・預金'],
+  ['電子マネー','現金・預金'],['暗号資産','その他'],['貯蓄型保険','その他']
+ ].map(([name,kind])=>({name,kind})),
+ account:['普通預金','定期預金','外貨預金','特定口座','一般口座',
+  'NISA（成長投資枠）','NISA（つみたて投資枠）','旧NISA','旧つみたてNISA',
+  'ジュニアNISA','企業型DC','決済残高','現金（手元）'
+ ].map(name=>({name}))
+};
 function isPension(asset){
  const label = [asset.account,asset.name,asset.typeLabel].filter(Boolean).join(' ').normalize('NFKC');
  return /ideco|確定拠出|(?:^|\s)DC(?:$|\s|[（(])|企業型DC/i.test(label);
@@ -25,5 +37,5 @@ function get(state){
  }
  const assets=state.assets||[],unique=list=>[...new Set(list)];return {institution:unique([...assets.map(a=>a.institution),...institutions]).map(name=>({name,hidden:false})),type:unique([...kinds,...assets.map(a=>a.typeLabel||a.type),pensionType.name]).map(name=>name===pensionType.name?{...pensionType}:{name,kind:assets.find(a=>a.typeLabel===name)?.type||name,hidden:false}),account:unique([...accounts,...assets.map(a=>a.account)]).map(name=>({name,hidden:false}))};}
 function visible(state,category,selected){const list=get(state)[category].filter(v=>!v.hidden).map(v=>v.name);if(selected&&!list.includes(selected))list.push(selected);return list;}
-return {get,visible,kinds,accounts,isPension,institutionGroups,institutionGroup};
+return {get,visible,kinds,accounts,isPension,institutionGroups,institutionGroup,suggestions};
 });

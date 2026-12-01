@@ -80,9 +80,11 @@ function totalAmount(r,total){return '<div class="amount-row"><div class="amount
 function liveDetails(record){
  const groups = bucketNames.map((label,index)=>{
   const entries=record.entries.filter(row=>bucket(row)===index).sort((a,b)=>{
-   if(a.value==null)return b.value==null?a.name.localeCompare(b.name,'ja'):1;
-   if(b.value==null)return -1;
-   return liveSort==='asc'?a.value-b.value:b.value-a.value;
+   const byRate=liveSort.startsWith('rate-');
+   const n=byRate?returnRate(a):a.value;
+   const m=byRate?returnRate(b):b.value;
+   if(n==null||m==null)return n==null&&m==null?a.name.localeCompare(b.name,'ja'):n==null?1:-1;
+   return liveSort.endsWith('asc')?n-m:m-n;
   });
   if(!entries.length)return '';
   const total=entries.reduce((n,row)=>n+(row.value??0),0);
@@ -93,7 +95,7 @@ function liveDetails(record){
     <span class="asset-amount"><strong>${money(row.value)}</strong>${gain(row)}</span><span class="balance-chevron" aria-hidden="true">›</span>
    </button>`).join('')}</div></details>`;
  }).join('');
- return `<section class="panel live-details"><div class="row"><h3>残高の内訳</h3><select data-live-sort aria-label="残高の並び順"><option value="desc" ${liveSort==='desc'?'selected':''}>金額が高い順</option><option value="asc" ${liveSort==='asc'?'selected':''}>金額が低い順</option></select></div>${groups}</section>`;
+ return `<section class="panel live-details"><div class="row"><h3>残高の内訳</h3><select data-live-sort aria-label="残高の並び順"><option value="desc" ${liveSort==='desc'?'selected':''}>金額が高い順</option><option value="asc" ${liveSort==='asc'?'selected':''}>金額が低い順</option><option value="rate-desc" ${liveSort==='rate-desc'?'selected':''}>増加率が高い順</option><option value="rate-asc" ${liveSort==='rate-asc'?'selected':''}>増加率が低い順</option></select></div>${groups}</section>`;
 }
 function nav(next){
  today=dateInJapan();
@@ -114,7 +116,19 @@ function homeRecord(r){return {...r,entries:r.entries.filter(e=>includePension||
 function breakdown(r){return allocationCategories.filter(name=>name!=='その他'||r.entries.some(e=>allocationClass(e)===name)).map(name=>{const rows=r.entries.filter(e=>allocationClass(e)===name),total=rows.reduce((n,e)=>n+(e.value??0),0),missing=rows.some(e=>e.value===null),pension=name==='確定拠出年金';return '<div'+(pension&&!includePension?' class="excluded"':'')+'><dt><span>'+name+'</span>'+(pension?'<button class="pension-eye" type="button" data-toggle-pension aria-label="確定拠出年金を'+(includePension?'非表示':'表示')+'" title="'+(includePension?'総額・配分から除外':'総額・配分に含める')+'" aria-pressed="'+!includePension+'">'+eyeIcon(includePension)+'</button>':'')+'</dt><dd>'+(pension&&!includePension?money(total).replace(/\d/g,'-'):money(total))+(missing?'<small>未入力あり</small>':'')+'</dd></div>';}).join('');}
 function allocationKey(e){return group==='security'?securityName(e):group==='type'?allocationClass(e):e[group];}
 function allocationChart(pairs,total,entries,colors){allocationItems=pairs.map(([name,value])=>({name,value,percent:total?value/total*100:0,entries:entries.filter(e=>e.value!==null&&(group!=='security'||tracksCost(e))&&allocationKey(e)===name)}));let angle=-Math.PI/2;const point=(r,a)=>[100+r*Math.cos(a),100+r*Math.sin(a)].map(n=>n.toFixed(4)).join(' ');const slices=allocationItems.map((item,i)=>{if(item.value<=0||!total)return '';const span=item.value/total*2*Math.PI,end=angle+Math.min(span,2*Math.PI-0.000001),large=span>Math.PI?1:0;const d='M '+point(82,angle)+' A 82 82 0 '+large+' 1 '+point(82,end)+' L '+point(54,end)+' A 54 54 0 '+large+' 0 '+point(54,angle)+' Z';angle+=span;return '<g class="allocation-slice" data-allocation-index="'+i+'" tabindex="0" role="button" aria-label="'+esc(item.name)+' '+item.percent.toFixed(1)+'%の詳細" aria-expanded="false" aria-controls="allocation-popover"><path d="'+d+'" fill="'+colors[i%colors.length]+'"/></g>';}).join('');return '<div class="allocation-section"><div class="donut-layout"><div class="allocation-chart"><svg viewBox="0 0 200 200" role="group" aria-label="資産配分の円グラフ">'+(total?slices:'<circle cx="100" cy="100" r="68" fill="none" stroke="#dbe4ec" stroke-width="28"/>')+'<text class="donut-total" style="font-size:'+Math.min(12,104/(money(total).length*.65))+'px" x="100" y="104" text-anchor="middle">'+esc(money(total))+'</text></svg></div><div class="legend">'+allocationItems.map((item,i)=>'<button type="button" class="allocation-legend" data-allocation-index="'+i+'" aria-expanded="false" aria-controls="allocation-popover"><span><i class="dot" style="background:'+colors[i%colors.length]+'"></i>'+esc(item.name)+'</span><span>'+item.percent.toFixed(1)+'%</span></button>').join('')+'</div></div><div class="allocation-popover" id="allocation-popover" role="region" aria-label="資産配分の詳細" hidden></div></div>';}
-function allocationContent(index){const item=allocationItems[index];if(!item)return '';return '<div class="allocation-popover-head"><strong>'+esc(item.name)+'</strong><button type="button" data-allocation-close aria-label="詳細を閉じる">×</button></div><div class="allocation-popover-total"><strong>'+money(item.value)+'</strong><span>'+item.percent.toFixed(1)+'%</span></div><div class="allocation-rows">'+item.entries.slice().sort((a,b)=>b.value-a.value).map(e=>'<div class="allocation-detail-row"><div><strong>'+esc(e.name)+'</strong><small>'+esc(e.institution)+(['現金・預金','ポイント'].includes(e.type)?'':' · '+esc(e.account))+(e.source==='estimated'?' · 概算':'')+'</small></div><span>'+money(e.value)+'</span></div>').join('')+'</div>';}
+function allocationContent(index){
+ const item=allocationItems[index];
+ if(!item)return '';
+ const known=item.entries.filter(row=>tracksCost(row)&&Number.isFinite(row.cost));
+ const cost=known.reduce((total,row)=>total+row.cost,0);
+ const delta=known.reduce((total,row)=>total+row.value-row.cost,0);
+ const performance=known.length?`<p class="allocation-gain ${delta>=0?'up':'down'}">${known.length<item.entries.length?'算出可能分の':''}増減 ${signed(delta)} · ${rate(cost>0?delta/cost*100:null)}</p>`:'';
+ const entries=[...item.entries].sort((a,b)=>b.value-a.value).map(row=>`<div class="allocation-detail-row">
+  <div><strong>${esc(row.name)}</strong><small>${esc(row.institution)}${row.account?' · '+esc(row.account):''}</small></div>
+  <div class="allocation-detail-value"><strong>${money(row.value)}</strong>${gain(row)}</div>
+ </div>`).join('');
+ return `<div class="allocation-popover-head"><strong>${esc(item.name)}</strong><button type="button" data-allocation-close aria-label="詳細を閉じる">×</button></div><div class="allocation-popover-total"><strong>${money(item.value)}</strong><span>${item.percent.toFixed(1)}%</span></div>${performance}<div class="allocation-rows">${entries}</div>`;
+}
 function showAllocation(index,pin=false,anchor=null){const panel=content.querySelector('#allocation-popover');if(!panel||!allocationItems[index])return;clearTimeout(allocationTimer);allocationSelected=index;allocationPinned=pin;allocationAnchor=anchor||allocationAnchor;panel.innerHTML=allocationContent(index);panel.hidden=false;content.querySelectorAll('[data-allocation-index]').forEach(el=>{const active=Number(el.dataset.allocationIndex)===index;el.setAttribute('aria-expanded',String(active));el.classList.toggle('is-active',active);if(el.tagName.toLowerCase()==='g')el.setAttribute('transform',active?'translate(100 100) scale(1.055) translate(-100 -100)':'');});}
 function closeAllocation(restore=false){allocationClosing=true;clearTimeout(allocationTimer);const panel=content.querySelector('#allocation-popover');if(panel){panel.hidden=true;panel.innerHTML='';}content.querySelectorAll('[data-allocation-index]').forEach(el=>{el.classList.remove('is-active');el.setAttribute('aria-expanded','false');if(el.tagName.toLowerCase()==='g')el.removeAttribute('transform');});allocationSelected=null;allocationPinned=false;if(restore&&allocationAnchor?.isConnected)allocationAnchor.focus({preventScroll:true});allocationClosing=false;}
 function home(){
@@ -239,6 +253,7 @@ return '<section class="panel monthly-trend"><div class="row"><h3>総資産の�
 function bucket(a){if(AssetChoices.isPension(a))return 3;if(a.type==='現金・預金')return 0;if(AssetDomain.hasUnits(a))return 1;if(a.type==='ポイント')return 2;return 4;}
 const bucketNames=['現預金','株式・投資信託','ポイント','確定拠出年金','その他'];
 function grouped(items,value,draw,direction='desc'){return bucketNames.map((name,i)=>{const rows=items.filter(a=>bucket(a)===i).sort((a,b)=>{const av=value(a),bv=value(b);if(av==null)return bv==null?a.name.localeCompare(b.name,'ja'):1;if(bv==null)return -1;return (direction==='asc'?av-bv:bv-av)||a.name.localeCompare(b.name,'ja');});return rows.length?'<section class="asset-group"><h3 class="section-title">'+name+'<span>'+rows.length+'</span></h3><div class="asset-list">'+rows.map(draw).join('')+'</div></section>':'';}).join('');}
+function returnRate(row){return row&&tracksCost(row)&&Number.isFinite(row.value)&&Number.isFinite(row.cost)&&row.cost>0?(row.value-row.cost)/row.cost*100:null;}
 function gain(e,label=''){return e&&tracksCost(e)&&e.value!==null&&e.cost!==null&&Number.isFinite(e.cost)?'<small class="'+(e.value-e.cost>=0?'up':'down')+'">'+esc(label)+signed(e.value-e.cost)+' <span>'+rate(e.cost>0?(e.value-e.cost)/e.cost*100:null)+'</span></small>':'';}
 function logoFor(a){const symbol=(a.symbol||resolvedSymbols[a.id]||'').toUpperCase(),text=(a.name+' '+a.institution).normalize('NFKC');if(invest(a.type)){if(symbol==='AAPL'||/Apple|アップル/i.test(a.name))return 'apple.ico';if(symbol==='NVDA'||/NVIDIA|エヌビディア/i.test(a.name))return 'nvidia.ico';if(symbol==='MSFT'||/Microsoft|マイクロソフト/i.test(a.name))return 'microsoft.ico';if(symbol==='COST'||/Costco|コストコ/i.test(a.name))return 'costco.svg';if(symbol==='4307.T'||/NRI|野村総合研究所/i.test(a.name))return 'nri.ico';if(symbol==='VOO'||/バンガード|Vanguard/i.test(a.name))return 'vanguard.ico';if(symbol==='03311187'||/eMAXIS/i.test(a.name))return 'mufg.ico';if(symbol==='89311239'||/iシェアーズ|SENSEX/i.test(a.name))return 'sbi.svg';}if(/PayPay|ペイペイ/i.test(text))return 'paypay.png';if(/JRE|JR東日本/i.test(text))return 'jre.ico';if(/三井住友|SMBC/i.test(text))return 'smbc.ico';if(/SBI/i.test(text))return 'sbi.svg';if(/野村/i.test(text))return 'nomura.ico';return '';}
 function assetLogo(a){const file=logoFor(a);return file?'<img class="asset-logo" src="./logos/'+file+'" alt="" loading="lazy" decoding="async">':'<span class="asset-logo logo-fallback" aria-hidden="true">'+esc((a.institution||a.name).slice(0,1))+'</span>';}
@@ -252,7 +267,7 @@ function settingsSection(id,title,body,extra=''){
  return `<details class="settings-section ${extra}" data-settings-section="${id}" ${openSettings.has(id)?'open':''}><summary>${title}</summary><div class="settings-body">${body}</div></details>`;
 }
 function help(label,body){
- return `<details class="inline-help"><summary aria-label="${esc(label)}" title="${esc(label)}">?</summary><p class="note">${body}</p></details>`;
+ return `<span class="inline-help"><button type="button" data-help aria-haspopup="dialog" aria-label="${esc(label)}">?</button><template>${body}</template></span>`;
 }
 function apiPanel(){
  return `<form class="stack settings-form" data-quote-settings>
@@ -280,7 +295,7 @@ function choiceRows(key,list){
  return list.map(v=>{
   const operation=v.suggested?'add':v.hidden?'show':'hide';
   return `<div class="choice-row"><label class="choice-toggle">
-   <input type="checkbox" data-choice-toggle data-category="${key}" data-choice-operation="${operation}" data-choice-name="${esc(v.name)}" ${v.hidden?'':'checked'}>
+   <input type="checkbox" data-choice-toggle data-category="${key}" data-choice-operation="${operation}" data-choice-name="${esc(v.name)}" data-choice-kind="${esc(v.kind||'')}" ${v.hidden?'':'checked'}>
    <span>${esc(v.name)}${key==='type'&&v.kind!==v.name?`<small>${esc(v.kind)}</small>`:''}</span>
    </label>${v.suggested?'':`<button type="button" class="choice-delete" data-choice-operation="delete" data-category="${key}" data-choice-name="${esc(v.name)}" aria-label="${esc(v.name)}を選択肢から削除">削除</button>`}
   </div>`;
@@ -313,7 +328,12 @@ function choicePanel(key,choices){
   ${institutions?'<label>分類<select name="section">'+customGroupOptions+'</select></label>':''}
   <button class="primary">追加</button><p class="error" data-error role="alert"></p>
  </form>`;
- if(!institutions)return visibleChoiceOrder(key)+addForm+'<div class="choice-list">'+choiceRows(key,choices)+'</div>';
+ if(!institutions){
+  const names=new Set(choices.map(choice=>choice.name));
+  const candidates=(AssetChoices.suggestions[key]||[]).filter(choice=>!names.has(choice.name))
+   .map(choice=>({...choice,hidden:true,suggested:true}));
+  return visibleChoiceOrder(key)+addForm+'<div class="choice-list">'+choiceRows(key,[...choices,...candidates])+'</div>';
+ }
  const names=new Set(choices.map(choice=>choice.name));
  const all=[...choices,...Object.values(groups).flat().filter(name=>!names.has(name)).map(name=>({name,hidden:true,suggested:true}))];
  const grouped=Object.entries(groups).map(([label],index)=>{
@@ -327,9 +347,9 @@ function settings(){
  const choiceHelp=help('選択肢と登録済みの資産','表示を切り替えたり選択肢を削除したりしても、登録済みの資産には元の名称が残ります。');
  return `<div class="stack settings-page"><div class="row"><h2>設定</h2>${settingsBack==='add'?'<button data-page="add">資産の追加へ戻る</button>':''}</div>
   ${settingsSection('api','API管理',isDemo?'<p>デモモードでは架空の残高を表示します。</p>':apiPanel())}
-  ${settingsSection('institution','金融機関・サービス',choicePanel('institution',choices.institution)+choiceHelp)}
-  ${settingsSection('type','資産種類',choicePanel('type',choices.type)+choiceHelp)}
-  ${settingsSection('account','口座区分',choicePanel('account',choices.account)+choiceHelp)}
+  ${settingsSection('institution','金融機関・サービスの選択肢を編集',choicePanel('institution',choices.institution)+choiceHelp)}
+  ${settingsSection('type','資産種類の選択肢を編集',choicePanel('type',choices.type)+choiceHelp)}
+  ${settingsSection('account','口座区分の選択肢を編集',choicePanel('account',choices.account)+choiceHelp)}
   ${settingsSection('backup','バックアップ・復元',isDemo?'<p>通常のデータに戻すと、バックアップを使えます。</p>':backupPanel())}
   ${settingsSection('assets','登録資産の管理',`<div class="actions"><button data-page="portfolio">資産の管理</button><button data-page="plans">積立設定</button></div>`)}
   ${settingsSection('about','アプリの仕組み・データ保存',`<dl class="settings-about">
@@ -343,7 +363,7 @@ function settings(){
 }
 function add(){return `<div class="stack"><h2>資産を追加</h2><form class="panel" data-add><div class="form-grid"><label>資産名<input name="name" required maxlength="80" placeholder="例：普通預金、VOO"></label><label>金融機関・サービス<select name="institution" required>${choiceOptions('institution')}</select></label><label>資産種類<select name="typeLabel" aria-label="資産種類" required>${choiceOptions('type')}</select></label><label>口座区分<select name="account" required>${choiceOptions('account')}</select></label><label>元の通貨<select name="currency"><option value="JPY">日本円</option><option value="USD">米ドル</option><option value="OTHER">その他</option></select></label><label>管理開始日<input name="startDate" type="date" required value="${month===today.slice(0,7)?today:month+'-01'}"></label><label data-invest-only hidden>保有数量（任意）<input name="quantity" disabled inputmode="decimal" placeholder="不明なら空欄"></label><label data-cost-only hidden>元本（円・任意）<input name="cost" disabled inputmode="numeric" placeholder="不明なら空欄"></label></div><label>管理開始日時点の評価額（円・任意）<input name="value" inputmode="numeric" placeholder="不明なら空欄"></label><p class="note"><button type="button" class="text-button" data-page="settings" data-settings-open="institution">選択肢の設定</button></p><p class="error" data-error role="alert"></p><div class="actions"><button class="primary" type="submit">資産を保存</button><button type="button" data-page="portfolio">一覧に戻る</button></div></form></div>`;}
 function recurring(){const a=state.assets.find(a=>a.id===selected),p=(a.plans||[]).slice().sort((a,b)=>a.month.localeCompare(b.month)).at(-1),v=AssetProjection.project(a,today),futureDate=new Date(Date.parse(today+'T00:00:00Z')+70*86400000).toISOString().slice(0,10),nextEvent=AssetProjection.project(a,futureDate).events.find(e=>e.date>today);return `<div class="stack"><button data-page="detail">銘柄詳細に戻る</button><h2>${esc(a.name)}の積立・保有基準</h2><details class="panel"><summary>積立の見込み</summary>${nextEvent?'<p>次回 '+esc(nextEvent.date)+'：本人 '+money(nextEvent.own)+' / 会社 '+money(nextEvent.grant)+' / 合計 '+money(nextEvent.total)+'</p>':'<p class="note">直近の積立予定はありません。</p>'}<p>${money(v.value)} / 元本 ${money(v.cost)}</p><p class="note">基準日：${esc(v.baseDate)}。値動き・為替変動は未反映。購入数量は価格未取得のため算出しません。預金からの自動引落しは行いません。</p><p>基準日後の積立 ${v.events.length}回、本人拠出 ${money(v.events.reduce((n,e)=>n+e.own,0))}、会社分 ${money(v.events.reduce((n,e)=>n+e.grant,0))}</p><details><summary>積立の内訳</summary>${v.events.map(e=>'<p>'+esc(e.date)+' 通常 '+money(e.regularOwn)+' / ボーナス '+money(e.bonusOwn)+' / 本人計 '+money(e.own)+' / 会社 '+money(e.grant)+'</p>').join('')||'<p>対象の積立はありません。</p>'}</details></details><form class="panel" data-plan><h3>毎月の積立を設定</h3><p class="note">適用月から変更。0円で停止します。</p><div class="form-grid"><label>適用月<input name="month" type="month" required value="${month}"></label><label>本人の月額（円）<input name="amount" inputmode="numeric" required value="${p?.amount??''}"></label><label>積立日<input name="day" type="number" min="1" max="31" required value="${p?.day??10}"></label><label>奨励金率（%）<input name="grantRate" inputmode="decimal" required value="${p?.grantRate??(a.type==='持株会'?10:0)}"></label><label>ボーナス月（例：6,12）<input name="bonusMonths" value="${esc(p?.bonusMonths.join(',')||'')}" placeholder="なければ空欄"></label><label>ボーナス分の倍率<input name="multiplier" type="number" min="1" max="12" required value="${p?.multiplier??3}"></label></div><p class="note">ボーナス月は通常分＋ボーナス分です。倍率3なら合計4倍を積み立てます。</p><p data-error class="error" role="alert"></p><button class="primary">積立設定を保存</button><h3>設定履歴</h3>${(a.plans||[]).slice().sort((a,b)=>a.month.localeCompare(b.month)).map(p=>'<p>'+esc(p.month)+'から 月額'+money(p.amount)+' / '+p.day+'日 / 会社'+p.grantRate+'% / ボーナス月 '+(p.bonusMonths.join(',')||'なし')+'（通常1倍＋ボーナス'+p.multiplier+'倍）</p>').join('')||'<p>まだ設定がありません。</p>'}</form><details class="panel"><summary>保有基準・実績を補正</summary><form class="panel" data-base><h3>実績を保有基準として登録</h3><p class="note">基準日までの積立を含んだ実績を入力します。以後の概算に反映されます。</p><div class="form-grid"><label>基準日<input name="date" type="date" required value="${today}" max="${today}"></label><label>基準の円評価額<input name="value" inputmode="numeric" required></label><label>基準の元本（会社分を除く）<input name="cost" inputmode="numeric" placeholder="不明なら空欄"></label><label>基準の数量（任意）<input name="quantity" inputmode="decimal"></label></div><p data-error class="error" role="alert"></p><button class="primary">保有基準を保存</button></form></details></div>`;}
-function manage(){const a=state.assets.find(a=>a.id===selected);return `<div class="stack"><button data-page="detail">詳細に戻る</button><h2>資産情報の編集</h2><form class="panel" data-manage><div class="form-grid"><label>資産名<input name="name" required maxlength="80" value="${esc(a.name)}"></label><label>金融機関<select name="institution" required>${choiceOptions('institution',a.institution)}</select></label><label>資産種類<select name="typeLabel" aria-label="資産種類" required>${choiceOptions('type',typeLabel(a))}</select></label><label>口座区分<select name="account" required>${choiceOptions('account',a.account)}</select></label><label data-invest-only>銘柄グループ（任意）<input name="portfolioGroup" maxlength="80" value="${esc(a.portfolioGroup||'')}" placeholder="例：S&P500、NVIDIA"></label><label data-invest-only>銘柄・投資信託コード（任意）<input name="symbol" maxlength="15" value="${esc(a.symbol||resolvedSymbols[a.id]||'')}" placeholder="VOO、NVDAなど"></label><label>管理終了の適用月（任意）<input name="endMonth" type="month" value="${esc(a.endMonth||'')}"></label></div><p class="error" data-error role="alert"></p><button class="primary">資産情報を保存</button></form><details class="panel"><summary>資産を削除</summary><p class="note">記録や積立設定がない資産だけ削除できます。</p><button data-delete>この資産を削除</button></details></div>`;}
+function manage(){const a=state.assets.find(a=>a.id===selected);return `<div class="stack"><button data-page="detail">詳細に戻る</button><h2>資産情報の編集</h2><form class="panel" data-manage><div class="form-grid"><label>資産名<input name="name" required maxlength="80" value="${esc(a.name)}"></label><label>金融機関<select name="institution" required>${choiceOptions('institution',a.institution)}</select></label><label>資産種類<select name="typeLabel" aria-label="資産種類" required>${choiceOptions('type',typeLabel(a))}</select></label><label>口座区分<select name="account" required>${choiceOptions('account',a.account)}</select></label><label data-invest-only>銘柄グループ（任意）<input name="portfolioGroup" maxlength="80" value="${esc(a.portfolioGroup||'')}" placeholder="例：S&P500、NVIDIA"></label><label data-invest-only>銘柄・投資信託コード（任意）<input name="symbol" maxlength="15" value="${esc(a.symbol||resolvedSymbols[a.id]||'')}" placeholder="VOO、NVDAなど"></label></div><p class="error" data-error role="alert"></p><button class="primary">資産情報を保存</button></form><details class="panel"><summary>資産を削除</summary><p class="note">記録や積立設定がない資産だけ削除できます。</p><button data-delete>この資産を削除</button></details></div>`;}
 function detail(){
  const a=state.assets.find(asset=>asset.id===selected);
  if (!a) return portfolio();
@@ -406,6 +426,23 @@ async function refreshApiStatus(){
 }
 function render(){if(!state)return;clearTimeout(allocationTimer);allocationSelected=null;allocationPinned=false;allocationAnchor=null;content.innerHTML=({home,composition,trend,portfolio,add,detail,recurring,manage,plans,settings,balance:balanceInput})[screen]();if(screen==='settings')refreshApiStatus();if(screen==='add'){const form=content.querySelector('[data-add]');for(const [name,value]of Object.entries(assetAddDraft)){const el=form.elements.namedItem(name);if(el&&(el.tagName!=='SELECT'||[...el.options].some(o=>o.value===value)))el.value=value;}}const assetForm=content.querySelector('[data-add],[data-manage]');if(assetForm)updateAssetFields(assetForm);root.querySelectorAll('nav button').forEach(b=>{const selected=b.dataset.page===(['add','detail','recurring','manage','plans','portfolio','balance'].includes(screen)?'home':screen);selected?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');});}
 root.addEventListener('keydown',e=>{const monthTarget=e.target.closest('g[data-trend-month]');if(monthTarget&&(e.key==='Enter'||e.key===' ')){e.preventDefault();trendMonth=monthTarget.dataset.trendMonth;render();return;}const target=e.target.closest('g[data-allocation-index]');if(target&&(e.key==='Enter'||e.key===' ')){e.preventDefault();const i=Number(target.dataset.allocationIndex);allocationPinned&&allocationSelected===i?closeAllocation():showAllocation(i,true,target);}});
+const helpDialog=document.createElement('dialog');
+helpDialog.className='help-popup';
+helpDialog.setAttribute('aria-labelledby','help-popup-title');
+helpDialog.innerHTML='<div class="help-popup-box"><header><strong id="help-popup-title"></strong><button type="button" aria-label="説明を閉じる">×</button></header><div class="help-popup-text"></div></div>';
+root.append(helpDialog);
+helpDialog.querySelector('button').addEventListener('click',()=>helpDialog.close());
+let helpStartedOutside=false;
+helpDialog.addEventListener('pointerdown',event=>{helpStartedOutside=event.target===helpDialog;});
+helpDialog.addEventListener('click',event=>{if(helpStartedOutside&&event.target===helpDialog)helpDialog.close();});
+root.addEventListener('click',event=>{
+ const trigger=event.target.closest('[data-help]');
+ if(!trigger)return;
+ const template=trigger.nextElementSibling;
+ helpDialog.querySelector('strong').textContent=trigger.getAttribute('aria-label');
+ helpDialog.querySelector('.help-popup-text').replaceChildren(template.content.cloneNode(true));
+ if(!helpDialog.open)helpDialog.showModal();
+});
 root.addEventListener('click',e=>{const monthTarget=e.target.closest('g[data-trend-month]');if(monthTarget){trendMonth=monthTarget.dataset.trendMonth;render();return;}if(e.target.closest('[data-allocation-close]')){closeAllocation(true);return;}const target=e.target.closest('[data-allocation-index]');if(target){const i=Number(target.dataset.allocationIndex);allocationPinned&&allocationSelected===i?closeAllocation():showAllocation(i,true,target);}});
 document.addEventListener('click',e=>{if(!e.target.closest('.allocation-section,[data-allocation-index]'))closeAllocation();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAllocation(true);});
@@ -449,8 +486,8 @@ root.addEventListener('change',async e=>{const el=e.target;
  if(form&&['typeLabel','account'].includes(el.name))updateAssetFields(form);
  if(el.matches('[data-choice-toggle]')){
   if(busy){el.checked=!el.checked;return;}
-  const {category,choiceOperation:operation,choiceName:name}=el.dataset;
-  if(await action('updateChoice',{category,operation,name})){
+  const {category,choiceOperation:operation,choiceName:name,choiceKind:kind}=el.dataset;
+  if(await action('updateChoice',{category,operation,name,kind})){
    render();
    [...content.querySelectorAll('[data-choice-toggle]')].find(input=>input.dataset.category===category&&input.dataset.choiceName===name)?.focus({preventScroll:true});
   }else el.checked=!el.checked;

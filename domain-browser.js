@@ -5,7 +5,7 @@ globalThis.AssetDomain = (()=>{ const module={exports:{}}; const {project}=Asset
 
 const types=['米国株・ETF','投資信託','持株会','現金・預金','ポイント','その他'];
 const investment=t=>['米国株・ETF','投資信託','持株会'].includes(t);
-const hasUnits = a => investment(a.type) || /国内株|日本株|上場株|ETF/i.test(a.typeLabel || '');
+const hasUnits = a => investment(a.type) || /国内株|日本株|外国株|上場株|ETF|REIT/i.test(a.typeLabel || '');
 const tracksCost = a => hasUnits(a) || Choices.isPension(a);
 function fail(message,status=400){throw Object.assign(new Error(message),{status});}
 function monthValid(s){return typeof s==='string'&&/^20\d{2}-(0[1-9]|1[0-2])$/.test(s);}
@@ -95,7 +95,7 @@ function change(current,action,now=new Date().toISOString()){
  }
  if(p.symbol!==undefined)a.symbol=String(p.symbol).toUpperCase();
  if(p.portfolioGroup!==undefined)a.portfolioGroup=String(p.portfolioGroup).trim();
- delete a.hidden;a.endMonth=p.endMonth||'';detail=a.id;
+ delete a.hidden;if(p.endMonth!==undefined)a.endMonth=p.endMonth||'';detail=a.id;
  }else if(action.type==='deleteAsset'){
  const a=next.assets.find(a=>a.id===p.id);if(!a)fail('資産がありません。');if(Object.values(next.records).some(r=>r.entries.some(e=>e.id===p.id))||(a.bases||[]).length||(a.plans||[]).length)fail('記録・設定がある資産は削除できません。管理終了月を設定してください。');next.assets=next.assets.filter(a=>a.id!==p.id);detail=p.id;
  }else if(action.type==='reorderChoices'){
