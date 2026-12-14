@@ -3,6 +3,9 @@ const root=document.getElementById('asset-app'),content=document.getElementById(
 const japanDate = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo'});
 const japanTime = new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const yenFormat = new Intl.NumberFormat('ja-JP');
+const browser=globalThis.navigator;
+const usesIOSPicker=/iPhone|iPad|iPod/.test(browser?.userAgent||'') ||
+ (browser?.platform==='MacIntel'&&browser.maxTouchPoints>1);
 const dateInJapan = () => japanDate.format(new Date());
 let today = dateInJapan();
 let state=null,screen='home',screenFrom='',selected='',busy=false,group='type';
@@ -984,9 +987,17 @@ function updateAssetFields(form){
 }
 root.addEventListener('input',e=>{
  const form=e.target.closest('[data-add],[data-manage]');
- if(form&&['typeLabel','account','name'].includes(e.target.name))updateAssetFields(form);
+ if(form&&e.target.name==='name')updateAssetFields(form);
 });
+function renderAfterSelect(selector){
+ const top=window.scrollY;
+ render();
+ if(!usesIOSPicker)content.querySelector(selector)?.focus({preventScroll:true});
+ if(window.scrollY!==top)window.scrollTo({top,behavior:'instant'});
+}
 root.addEventListener('change',async e=>{const el=e.target;
+ // End the native picker before dependent fields change or the view is replaced.
+ if(usesIOSPicker&&el.matches('select:not([multiple])'))el.blur();
  if(el.matches('[data-forecast-settings] [name=enabled]'))el.form.elements.birthday.required=el.checked;
  const form=el.closest('[data-add],[data-manage]');
  if(form&&['typeLabel','account'].includes(el.name))updateAssetFields(form);
@@ -999,7 +1010,29 @@ root.addEventListener('change',async e=>{const el=e.target;
   }else el.checked=!el.checked;
   return;
  }
- if(el.matches('[data-live-sort]')){const y=window.scrollY;liveSort=el.value;render();content.querySelector('[data-live-sort]').focus({preventScroll:true});window.scrollTo({top:y,behavior:'instant'});}else if(el.matches('[data-trend-select]')){trendMonth=el.value;render();content.querySelector('[data-trend-select]').focus({preventScroll:true});}else if(el.matches('[data-portfolio-month]')){portfolioMonth=el.value;render();content.querySelector('[data-portfolio-month]').focus({preventScroll:true});}else if(el.matches('[data-balance-form] [name=date]')&&el.validity.valid){const previous=(historyIndex().get(selected)||[]).filter(row=>row.date<=el.value).at(-1);const fields=el.form.elements;for(const [name,value] of [['value',previous?.date===el.value?previous.value:null],['cost',previous?.cost],['quantity',previous?.quantity]]){const input=fields.namedItem(name);if(input&&input.value===input.defaultValue){input.defaultValue=value??'';input.value=input.defaultValue;}}}else if(el.matches('[data-group]')){group=el.value;render();content.querySelector('[data-group]').focus({preventScroll:true});}else if(el.matches('[data-backup-file]')){
+ if(el.matches('[data-live-sort]')){
+  liveSort=el.value;
+  renderAfterSelect('[data-live-sort]');
+ }else if(el.matches('[data-trend-select]')){
+  trendMonth=el.value;
+  renderAfterSelect('[data-trend-select]');
+ }else if(el.matches('[data-portfolio-month]')){
+  portfolioMonth=el.value;
+  renderAfterSelect('[data-portfolio-month]');
+ }else if(el.matches('[data-group]')){
+  group=el.value;
+  renderAfterSelect('[data-group]');
+ }else if(el.matches('[data-balance-form] [name=date]')&&el.validity.valid){
+  const previous=(historyIndex().get(selected)||[]).filter(row=>row.date<=el.value).at(-1);
+  const fields=el.form.elements;
+  for(const [name,value] of [['value',previous?.date===el.value?previous.value:null],['cost',previous?.cost],['quantity',previous?.quantity]]){
+   const input=fields.namedItem(name);
+   if(input&&input.value===input.defaultValue){
+    input.defaultValue=value??'';
+    input.value=input.defaultValue;
+   }
+  }
+ }else if(el.matches('[data-backup-file]')){
   const form=el.form,file=el.files[0],preview=form.querySelector('[data-restore-preview]'),error=form.querySelector('[data-error]');
   backupSelections.delete(form);preview.textContent='';error.textContent='';
   if(!file)return;
