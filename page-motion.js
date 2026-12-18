@@ -16,10 +16,10 @@ const AssetPageMotion = (() => {
   return {copy,top};
  }
 
- function mount(root, page, destination, onError){
+ function mount(root, page, destination, onError, {isTabPage, reserveBrowserEdge}){
   const nav = root.querySelector('nav');
   const banner = root.querySelector('.profile-banner');
-  let gesture, stage, settling=false, suppressClickUntil=0;
+  let gesture, stage, reservedEdge, settling=false, suppressClickUntil=0;
 
   function clear(){
    gesture=null;
@@ -27,7 +27,7 @@ const AssetPageMotion = (() => {
    stage=null;
   }
 
-  function create(frontView){
+  function create(frontView,stacked=false){
    const bounds=page.getBoundingClientRect();
    const top=Math.max(0,root.getBoundingClientRect().top);
    const width=bounds.width;
@@ -39,6 +39,8 @@ const AssetPageMotion = (() => {
     left:bounds.left+'px', top:top+'px', width:width+'px',
     height:Math.max(0,nav.getBoundingClientRect().top-top)+'px'
    });
+   const track=document.createElement('div');
+   track.className='page-motion-track';
    const front=document.createElement('div');
    front.className='page-motion-pane';
    const behind=front.cloneNode();
@@ -52,12 +54,12 @@ const AssetPageMotion = (() => {
     }else pane.replaceChildren(copy);
    }
    insert(front,frontView);
-   layer.append(behind,front);
+   track.append(behind,front);
+   layer.append(track);
    root.append(layer);
 
    let route, side, offset=0, animations=[];
    function backFrame(distance){
-    if(!route?.stacked)return {transform:translate(distance-side*width),filter:'none'};
     const remaining=1-distance/width;
     return {transform:translate(-remaining*width/3),filter:'brightness('+(1-0.08*remaining)+')'};
    }
@@ -67,7 +69,8 @@ const AssetPageMotion = (() => {
       route=next;
       side=direction;
       behind.hidden=!route;
-      front.classList.toggle('page-motion-card',!!route?.stacked);
+      front.classList.toggle('page-motion-card',stacked);
+      if(!stacked)behind.style.left=-side*width+'px';
       if(route?.preview){
        const {copy,top:previewTop}=route.preview();
        insert(behind,snapshot(copy,previewTop));
@@ -75,15 +78,18 @@ const AssetPageMotion = (() => {
       else behind.replaceChildren();
      }
      offset=distance;
-     front.style.transform=translate(distance);
-     Object.assign(behind.style,backFrame(distance));
+     if(stacked){
+      front.style.transform=translate(distance);
+      Object.assign(behind.style,backFrame(distance));
+     }else track.style.transform=translate(distance);
     },
     incoming(view){insert(behind,view);},
     async settle(end,duration,curve){
      if(end===offset || reduced.matches)return;
      const timing={duration,easing:curve,fill:'forwards'};
-     animations=[front.animate([{transform:translate(offset)},{transform:translate(end)}],timing)];
-     if(route)animations.push(behind.animate([backFrame(offset),backFrame(end)],timing));
+     const moving=stacked?front:track;
+     animations=[moving.animate([{transform:translate(offset)},{transform:translate(end)}],timing)];
+     if(stacked && route)animations.push(behind.animate([backFrame(offset),backFrame(end)],timing));
      await Promise.allSettled(animations.map(animation=>animation.finished));
     },
     remove(){
@@ -102,7 +108,7 @@ const AssetPageMotion = (() => {
    if(!phone.matches || reduced.matches || !page.animate)return;
    clear();
    const width=page.getBoundingClientRect().width;
-   stage=create(snapshot(page));
+   stage=create(snapshot(page),true);
    stage.draw(width,1,{key:'opening',stacked:true,preview:()=>backdrop});
    void finish(stage,0,185);
   }
@@ -111,15 +117,32 @@ const AssetPageMotion = (() => {
    const side=Math.sign(dx);
    const {width,routes}=gesture;
    const route=routes[side];
-   const limit=route?width:24;
-   stage??=create(snapshot(page));
-   stage.draw(Math.max(-limit,Math.min(limit,route?dx:dx*0.2)),side,route);
+   if(!route && !stage)return null;
+   stage??=create(snapshot(page),route.stacked);
+   stage.draw(route?Math.max(-width,Math.min(width,dx)):0,side,route);
    return route;
   }
 
   function cancelGesture(){
    gesture=null;
    if(stage)void finish(stage,0,115);
+  }
+  if(reserveBrowserEdge){
+   // Safari can otherwise start a history transition before horizontal intent is known.
+   page.addEventListener('touchstart',event=>{
+    if(!phone.matches || !isTabPage() || event.touches.length!==1 ||
+       event.target.closest(localControl+', button, summary'))return;
+    const touch=event.touches[0];
+    const viewport=window.visualViewport;
+    if((viewport?.scale??1)!==1 || !event.cancelable)return;
+    const x=touch.clientX;
+    if(x>24 && x<document.documentElement.clientWidth-24)return;
+    reservedEdge={x,y:touch.clientY,scroll:window.scrollY};
+    event.preventDefault();
+   },{passive:false});
+   for(const type of ['touchend','touchcancel']){
+    page.addEventListener(type,()=>{reservedEdge=null;},{passive:true});
+   }
   }
   document.addEventListener('pointerdown',event=>{
    if(event.isPrimary && !settling)suppressClickUntil=0;
@@ -141,6 +164,12 @@ const AssetPageMotion = (() => {
    if(gesture?.id!==event.pointerId)return;
    const dx=event.clientX-gesture.x,dy=Math.abs(event.clientY-gesture.y);
    if(!gesture.locked){
+    const edge=reservedEdge;
+    if(edge && Math.abs(edge.x-gesture.x)<1 && Math.abs(edge.y-gesture.y)<1 && (gesture.vertical || (dy>=8 && dy>=Math.abs(dx)))){
+     gesture.vertical=true;
+     window.scrollTo({top:edge.scroll+edge.y-event.clientY,behavior:'instant'});
+     return;
+    }
     if(dy>=8 && dy>=Math.abs(dx)){clear();return;}
     if(Math.abs(dx)<10 || Math.abs(dx)<dy*1.5)return;
     gesture.locked=true;
@@ -179,7 +208,10 @@ const AssetPageMotion = (() => {
   document.addEventListener('pointercancel',event=>{
    if(gesture?.id===event.pointerId)cancelGesture();
   });
-  window.addEventListener('resize',clear);
+  window.addEventListener('resize',()=>{
+   reservedEdge=null;
+   clear();
+  });
   reduced.addEventListener('change',clear);
   root.addEventListener('click',event=>{
    if(!event.detail || (!settling && performance.now()>=suppressClickUntil))return;

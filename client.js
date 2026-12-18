@@ -378,7 +378,10 @@ function swipeRoutes(){
  }
  return routes;
 }
-const motion=AssetPageMotion.mount(root,content,swipeRoutes,error=>notify(error.message));
+const motion=AssetPageMotion.mount(root,content,swipeRoutes,error=>notify(error.message),{
+ isTabPage:()=>tabPages.includes(screen),
+ reserveBrowserEdge:usesIOSPicker
+});
 function completeSwipeBack(ok){
  if(!pendingSwipeBack)return;
  const {resolve,timer}=pendingSwipeBack;

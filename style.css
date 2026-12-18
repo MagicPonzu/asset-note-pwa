@@ -465,6 +465,7 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 #asset-app details.fold-moving { box-sizing: border-box; overflow: clip; }
 
 @media (max-width: 660px) {
+  html { overscroll-behavior-x: none; }
   #asset-app #content { touch-action: pan-y pinch-zoom; }
 }
 #asset-app .page-motion-stage {
@@ -474,9 +475,11 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
   pointer-events: none;
   background: var(--bg);
 }
+#asset-app .page-motion-track { position: absolute; inset: 0; }
 #asset-app .page-motion-pane {
   position: absolute;
-  inset: 0;
+  inset: 0 auto 0 0;
+  width: 100%;
   background: var(--bg);
 }
 #asset-app .page-motion-pane > :is(main, .profile-banner) { position: absolute; width: 100%; }
