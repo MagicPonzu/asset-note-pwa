@@ -343,7 +343,7 @@ function previewPage(page){
 function swipeRoutes(){
  if(!state || busy || content.querySelector('.is-dragging, .is-keyboard-moving'))return null;
  const back=content.querySelector('[data-back][data-page]');
- if(back && (!tabPages.includes(screen) || screenFrom==='add')){
+ if(back && !tabPages.includes(screen)){
   const page=back.dataset.page;
   const origin=returnViews.get(history.state?.assetNote?.parent);
   return {1:{
@@ -411,7 +411,7 @@ function nav(next,{historyRoute,back=false,replace=false,fromSwipe=false,trigger
  }
  const sameRoute=current&&routeKey(screenName(current.page),current.asset)===routeKey(page,asset);
  const forward=!historyRoute&&!sameRoute&&!back&&!replace;
- const stacked=forward&&(!tabPages.includes(page)||(screen==='add'&&page==='settings'));
+ const stacked=forward&&!tabPages.includes(page);
  const backdrop=stacked?rememberReturnView(current?.entry,trigger):null;
  const restored=historyRoute?returnViews.get(historyRoute.entry):null;
  const from=historyRoute?historyRoute.from:sameRoute?current.from:screen;

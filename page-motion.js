@@ -164,10 +164,13 @@ const AssetPageMotion = (() => {
     gesture=null;
     const active=stage;
     if(commit && route && await route.go()){
-     if(active && stage===active){
+     if(!route.stacked){
+      // A committed tab swipe hands off directly to the destination.
+      clear();
+     }else if(active && stage===active){
       // The real destination has already restored its scroll and focus.
       active.incoming(snapshot(page));
-      await finish(active,side*width,route.stacked?125:115,route.stacked?returnEasing:easing);
+      await finish(active,side*width,125,returnEasing);
      }
     }else await finish(active,0,115);
    }catch(error){clear();onError(error);}
