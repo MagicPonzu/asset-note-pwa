@@ -487,10 +487,10 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 
 #asset-app .allocation-chart { touch-action: pan-y pinch-zoom; }
 #asset-app .chart-motion-stage,
-#asset-app .chart-motion-stage .page-motion-pane { background: var(--paper); }
+#asset-app .chart-motion-stage .page-motion-pane { background: transparent; }
+#asset-app .allocation-chart.chart-motion-source { visibility: hidden; }
 #asset-app .chart-motion-stage .allocation-chart {
   position: absolute;
-  width: 100%;
   height: auto;
   aspect-ratio: 1;
 }

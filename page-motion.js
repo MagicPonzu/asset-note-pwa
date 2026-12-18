@@ -28,10 +28,11 @@ const AssetPageMotion = (() => {
   }
 
   function create(frontView,stacked=false,surface=page){
-   const bounds=surface.getBoundingClientRect();
+   const bounds=page.getBoundingClientRect();
    const chart=surface!==page;
-   const top=Math.max(0,chart?bounds.top:root.getBoundingClientRect().top);
-   const bottom=Math.min(chart?bounds.bottom:Infinity,nav.getBoundingClientRect().top);
+   const chartBounds=chart?surface.getBoundingClientRect():null;
+   const top=Math.max(0,chartBounds?.top??root.getBoundingClientRect().top);
+   const bottom=Math.min(chartBounds?.bottom??Infinity,nav.getBoundingClientRect().top);
    const width=bounds.width;
    const layer=document.createElement('div');
    layer.className=chart?'page-motion-stage chart-motion-stage':'page-motion-stage';
@@ -48,6 +49,10 @@ const AssetPageMotion = (() => {
    const behind=front.cloneNode();
    function insert(pane,{copy,top:contentTop}){
     copy.style.top=contentTop-top+'px';
+    if(chartBounds){
+     copy.style.left=chartBounds.left-bounds.left+'px';
+     copy.style.width=chartBounds.width+'px';
+    }
     if(!chart && banner && !banner.hidden){
      const bannerCopy=banner.cloneNode(true);
      bannerCopy.removeAttribute('id');
@@ -59,6 +64,7 @@ const AssetPageMotion = (() => {
    track.append(behind,front);
    layer.append(track);
    root.append(layer);
+   if(chart)surface.classList.add('chart-motion-source');
 
    let route, side, offset=0, animations=[];
    function backFrame(distance){
@@ -97,6 +103,7 @@ const AssetPageMotion = (() => {
     remove(){
      for(const animation of animations)animation.cancel();
      layer.remove();
+     if(chart)surface.classList.remove('chart-motion-source');
     }
    };
   }
@@ -162,7 +169,8 @@ const AssetPageMotion = (() => {
    clear();
    gesture={
     id:event.pointerId,x:event.clientX,y:event.clientY,started:event.timeStamp,
-    width:surface.getBoundingClientRect().width,routes,surface,locked:false
+    width:page.getBoundingClientRect().width,swipeWidth:surface.getBoundingClientRect().width,
+    routes,surface,locked:false
    };
   });
   document.addEventListener('pointermove',event=>{
@@ -185,13 +193,13 @@ const AssetPageMotion = (() => {
   });
   document.addEventListener('pointerup',async event=>{
    if(gesture?.id!==event.pointerId)return;
-   const {x,width,started,routes,locked,surface}=gesture;
+   const {x,width,swipeWidth,started,routes,locked,surface}=gesture;
    if(!locked){clear();return;}
    suppressClickUntil=performance.now()+400;
    const dx=event.clientX-x,travel=Math.abs(dx),elapsed=event.timeStamp-started;
    const side=Math.sign(dx);
-   const commit=travel>=width*2/3 ||
-    (elapsed<250 && travel>=Math.max(48,width*0.18) && travel>=elapsed*0.55);
+   const commit=travel>=swipeWidth*2/3 ||
+    (elapsed<250 && travel>=Math.max(48,swipeWidth*0.18) && travel>=elapsed*0.55);
    settling=true;
    try{
     const route=reduced.matches?routes[side]:draw(dx);
