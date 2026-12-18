@@ -1,7 +1,8 @@
 'use strict';
 const AssetPageMotion = (() => {
- const easing = 'cubic-bezier(0.14, 0.62, 0.28, 1)';
- const returnEasing = 'cubic-bezier(0.11, 0.62, 0.29, 1)';
+ const easing = 'cubic-bezier(0.18, 0.72, 0.30, 1)';
+ const returnEasing = 'cubic-bezier(0.22, 0.55, 0.35, 1)';
+ const chartEasing = 'cubic-bezier(0.14, 0.62, 0.28, 1)';
  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
  const phone = matchMedia('(max-width: 660px)');
  const localControl = 'input, select, textarea, label, [contenteditable], a, .choice-reorder, .allocation-section, .trend-area, .asset-history-chart, [data-help], nav';
@@ -69,7 +70,7 @@ const AssetPageMotion = (() => {
    let route, side, offset=0, animations=[];
    function backFrame(distance){
     const remaining=1-distance/width;
-    return {transform:translate(-remaining*width/3),filter:'brightness('+(1-0.08*remaining)+')'};
+    return {transform:translate(-remaining*width/3),filter:'brightness('+(1-0.20*remaining)+')'};
    }
    return {
     draw(distance,direction,next){
@@ -92,6 +93,7 @@ const AssetPageMotion = (() => {
      }else track.style.transform=translate(distance);
     },
     incoming(view){insert(behind,view);},
+    get offset(){return offset;},
     async settle(end,duration,curve){
      if(end===offset || reduced.matches)return;
      const timing={duration,easing:curve,fill:'forwards'};
@@ -119,7 +121,7 @@ const AssetPageMotion = (() => {
    const width=page.getBoundingClientRect().width;
    stage=create(snapshot(page),true);
    stage.draw(width,1,{key:'opening',stacked:true,preview:()=>backdrop});
-   void finish(stage,0,185);
+   void finish(stage,0,210);
   }
 
   function draw(dx){
@@ -133,8 +135,9 @@ const AssetPageMotion = (() => {
   }
 
   function cancelGesture(){
+   const chart=gesture?.surface!==page;
    gesture=null;
-   if(stage)void finish(stage,0,115);
+   if(stage)void finish(stage,0,chart?115:150,chart?chartEasing:easing);
   }
   if(reserveBrowserEdge){
    // Safari can otherwise start a history transition before horizontal intent is known.
@@ -206,19 +209,28 @@ const AssetPageMotion = (() => {
     gesture=null;
     const active=stage;
     if(commit && route && surface!==page){
-     if(active)await active.settle(side*width,115,easing);
+     if(active)await active.settle(side*width,115,chartEasing);
      route.go();
      clear();
     }else if(commit && route && await route.go()){
      if(!route.stacked){
-      // A committed tab swipe hands off directly to the destination.
-      clear();
+      if(active && stage===active){
+       active.incoming(snapshot(page));
+       const width=page.getBoundingClientRect().width;
+       const remaining=Math.max(0,1-Math.abs(active.offset)/width);
+       await finish(active,side*width,Math.round(Math.max(65,270*Math.pow(remaining,0.65))));
+      }
      }else if(active && stage===active){
       // The real destination has already restored its scroll and focus.
       active.incoming(snapshot(page));
-      await finish(active,side*width,125,returnEasing);
+      await finish(active,side*width,150,returnEasing);
      }
-    }else await finish(active,0,115);
+    }else if(active && surface!==page){
+     await finish(active,0,115,chartEasing);
+    }else if(active){
+     const fraction=Math.abs(active.offset)/width;
+     await finish(active,0,Math.round(Math.max(65,210*Math.pow(fraction,0.65))));
+    }
    }catch(error){clear();onError(error);}
    finally{settling=false;}
   });
