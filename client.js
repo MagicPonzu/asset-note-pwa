@@ -380,7 +380,8 @@ function swipeRoutes(){
 }
 const motion=AssetPageMotion.mount(root,content,swipeRoutes,error=>notify(error.message),{
  isTabPage:()=>tabPages.includes(screen),
- reserveBrowserEdge:usesIOSPicker
+ reserveBrowserEdge:usesIOSPicker,
+ chartRoutes:portfolioSwipeRoutes
 });
 function completeSwipeBack(ok){
  if(!pendingSwipeBack)return;
@@ -549,9 +550,33 @@ function observationList(record){
  }).join('');
  return `<ul class="observations">${rows}</ul>`;
 }
-function composition(){
+function portfolioSwipeRoutes(chart){
+ if(screen!=='composition'||busy)return null;
+ const picker=content.querySelector('[data-portfolio-month]');
+ const routes={};
+ for(const side of [-1,1]){
+  const option=picker.options[picker.selectedIndex+side];
+  if(!option)continue;
+  const month=option.value;
+  routes[side]={
+   key:month,
+   preview:()=>{
+    const items=allocationItems;
+    const preview=document.createElement('template');
+    try{preview.innerHTML=composition(month);}
+    finally{allocationItems=items;}
+    return motion.snapshot(preview.content.querySelector('.allocation-chart'),chart.getBoundingClientRect().top);
+   },
+   go:()=>{
+    if(chart.isConnected&&!busy)setPortfolioMonth(month);
+   }
+  };
+ }
+ return routes;
+}
+function composition(month=portfolioMonth){
  const records = monthlyRecords();
- const historical = records.find(row => row.month === portfolioMonth);
+ const historical = records.find(row => row.month === month);
  const r = historical || currentBalances();
  const entries = r ? homeRecord(r).entries : [];
  const result = summarize(entries);
@@ -568,7 +593,7 @@ function composition(){
  const pairs=sorted.map(([name,item])=>[name,item.rows]);
  const allocationTotal=sorted.reduce((sum,[,item])=>sum+item.total,0);
  return `<div class="stack">
-  <div class="row"><h2>ポートフォリオ</h2><label>時点<select data-portfolio-month aria-label="ポートフォリオの時点"><option value="">現在</option>${[...records].reverse().map(row=>`<option value="${row.month}" ${portfolioMonth===row.month?'selected':''}>${row.asOf}</option>`).join('')}</select></label></div>
+  <div class="row"><h2>ポートフォリオ</h2><label>時点<select data-portfolio-month aria-label="ポートフォリオの時点"><option value="">現在</option>${[...records].reverse().map(row=>`<option value="${row.month}" ${month===row.month?'selected':''}>${row.asOf}</option>`).join('')}</select></label></div>
   <section class="panel">
    <div class="row"><h3>${result.missing?'入力済み分の小計':'資産総額'}</h3><strong>${r?moneyView(result.total):'読み込み中…'}</strong></div>
    ${result.missing?`<p class="note">記録がない資産 ${result.missing}件</p>`:''}
@@ -1120,8 +1145,12 @@ root.addEventListener('input',e=>{
 function renderAfterSelect(selector){
  const top=window.scrollY;
  render();
- if(!usesIOSPicker)content.querySelector(selector)?.focus({preventScroll:true});
+ if(selector&&!usesIOSPicker)content.querySelector(selector)?.focus({preventScroll:true});
  if(window.scrollY!==top)window.scrollTo({top,behavior:'instant'});
+}
+function setPortfolioMonth(month,focusPicker=false){
+ portfolioMonth=month;
+ renderAfterSelect(focusPicker?'[data-portfolio-month]':null);
 }
 root.addEventListener('change',async e=>{const el=e.target;
  // End the native picker before dependent fields change or the view is replaced.
@@ -1145,8 +1174,7 @@ root.addEventListener('change',async e=>{const el=e.target;
   trendMonth=el.value;
   renderAfterSelect('[data-trend-select]');
  }else if(el.matches('[data-portfolio-month]')){
-  portfolioMonth=el.value;
-  renderAfterSelect('[data-portfolio-month]');
+  setPortfolioMonth(el.value,true);
  }else if(el.matches('[data-group]')){
   group=el.value;
   renderAfterSelect('[data-group]');

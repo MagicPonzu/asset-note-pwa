@@ -16,7 +16,7 @@ const AssetPageMotion = (() => {
   return {copy,top};
  }
 
- function mount(root, page, destination, onError, {isTabPage, reserveBrowserEdge}){
+ function mount(root, page, destination, onError, {isTabPage, reserveBrowserEdge, chartRoutes}){
   const nav = root.querySelector('nav');
   const banner = root.querySelector('.profile-banner');
   let gesture, stage, reservedEdge, settling=false, suppressClickUntil=0;
@@ -27,17 +27,19 @@ const AssetPageMotion = (() => {
    stage=null;
   }
 
-  function create(frontView,stacked=false){
-   const bounds=page.getBoundingClientRect();
-   const top=Math.max(0,root.getBoundingClientRect().top);
+  function create(frontView,stacked=false,surface=page){
+   const bounds=surface.getBoundingClientRect();
+   const chart=surface!==page;
+   const top=Math.max(0,chart?bounds.top:root.getBoundingClientRect().top);
+   const bottom=Math.min(chart?bounds.bottom:Infinity,nav.getBoundingClientRect().top);
    const width=bounds.width;
    const layer=document.createElement('div');
-   layer.className='page-motion-stage';
+   layer.className=chart?'page-motion-stage chart-motion-stage':'page-motion-stage';
    layer.inert=true;
    layer.setAttribute('aria-hidden','true');
    Object.assign(layer.style,{
     left:bounds.left+'px', top:top+'px', width:width+'px',
-    height:Math.max(0,nav.getBoundingClientRect().top-top)+'px'
+    height:Math.max(0,bottom-top)+'px'
    });
    const track=document.createElement('div');
    track.className='page-motion-track';
@@ -46,7 +48,7 @@ const AssetPageMotion = (() => {
    const behind=front.cloneNode();
    function insert(pane,{copy,top:contentTop}){
     copy.style.top=contentTop-top+'px';
-    if(banner && !banner.hidden){
+    if(!chart && banner && !banner.hidden){
      const bannerCopy=banner.cloneNode(true);
      bannerCopy.removeAttribute('id');
      bannerCopy.style.top=contentTop-top-banner.offsetHeight+'px';
@@ -115,10 +117,10 @@ const AssetPageMotion = (() => {
 
   function draw(dx){
    const side=Math.sign(dx);
-   const {width,routes}=gesture;
+   const {width,routes,surface}=gesture;
    const route=routes[side];
    if(!route && !stage)return null;
-   stage??=create(snapshot(page),route.stacked);
+   stage??=create(snapshot(surface),route.stacked,surface);
    stage.draw(route?Math.max(-width,Math.min(width,dx)):0,side,route);
    return route;
   }
@@ -151,13 +153,16 @@ const AssetPageMotion = (() => {
     if(gesture)cancelGesture();
     return;
    }
-   if(settling || !phone.matches || event.pointerType!=='touch' || event.target.closest(localControl))return;
-   const routes=destination();
+   if(settling || !phone.matches || event.pointerType!=='touch')return;
+   const chart=event.target.closest('.allocation-chart');
+   if(!chart && event.target.closest(localControl))return;
+   const surface=chart||page;
+   const routes=chart?chartRoutes(chart):destination();
    if(!routes)return;
    clear();
    gesture={
     id:event.pointerId,x:event.clientX,y:event.clientY,started:event.timeStamp,
-    width:page.getBoundingClientRect().width,routes,locked:false
+    width:surface.getBoundingClientRect().width,routes,surface,locked:false
    };
   });
   document.addEventListener('pointermove',event=>{
@@ -180,7 +185,7 @@ const AssetPageMotion = (() => {
   });
   document.addEventListener('pointerup',async event=>{
    if(gesture?.id!==event.pointerId)return;
-   const {x,width,started,routes,locked}=gesture;
+   const {x,width,started,routes,locked,surface}=gesture;
    if(!locked){clear();return;}
    suppressClickUntil=performance.now()+400;
    const dx=event.clientX-x,travel=Math.abs(dx),elapsed=event.timeStamp-started;
@@ -192,7 +197,11 @@ const AssetPageMotion = (() => {
     const route=reduced.matches?routes[side]:draw(dx);
     gesture=null;
     const active=stage;
-    if(commit && route && await route.go()){
+    if(commit && route && surface!==page){
+     if(active)await active.settle(side*width,115,easing);
+     route.go();
+     clear();
+    }else if(commit && route && await route.go()){
      if(!route.stacked){
       // A committed tab swipe hands off directly to the destination.
       clear();

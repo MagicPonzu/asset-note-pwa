@@ -484,3 +484,13 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 }
 #asset-app .page-motion-pane > :is(main, .profile-banner) { position: absolute; width: 100%; }
 #asset-app .page-motion-card { box-shadow: -8px 0 20px #172d4226; }
+
+#asset-app .allocation-chart { touch-action: pan-y pinch-zoom; }
+#asset-app .chart-motion-stage,
+#asset-app .chart-motion-stage .page-motion-pane { background: var(--paper); }
+#asset-app .chart-motion-stage .allocation-chart {
+  position: absolute;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
