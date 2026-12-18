@@ -56,12 +56,7 @@ function summarize(entries){
  }
  return {total,missing};
 }
-function prepareAssetUpdate(){
- if(!state || busy || content.querySelector('.choice-reorder .is-dragging, .choice-reorder .is-keyboard-moving'))return false;
- const sensitive = [...content.querySelectorAll('input[type="file"], input[type="password"]')];
- if(sensitive.some(input=>input.files?.length || input.value))return false;
- const addForm = content.querySelector('[data-add]');
- if(addForm)assetAddDraft = Object.fromEntries(new FormData(addForm));
+function hasEditedForm(){
  const activeForms = [...content.querySelectorAll('form:not([data-add])')];
  const fields = activeForms.flatMap(form=>[...form.elements]).filter(el =>
   el.name && !el.disabled && !['button','submit','file','password'].includes(el.type)
@@ -74,7 +69,20 @@ function prepareAssetUpdate(){
   }
   return el.value!==el.defaultValue;
  });
- if(editedForm)return false;
+ return editedForm;
+}
+function confirmLeavingEdits(){
+ const sensitive=[...content.querySelectorAll('input[type=file], input[type=password]')]
+  .some(input=>input.files?.length || input.value);
+ return (!sensitive&&!hasEditedForm()) || confirm('未保存の変更を破棄して移動しますか？');
+}
+function prepareAssetUpdate(){
+ if(!state || busy || motion.active || content.querySelector('.choice-reorder .is-dragging, .choice-reorder .is-keyboard-moving'))return false;
+ const sensitive = [...content.querySelectorAll('input[type="file"], input[type="password"]')];
+ if(sensitive.some(input=>input.files?.length || input.value))return false;
+ const addForm = content.querySelector('[data-add]');
+ if(addForm)assetAddDraft = Object.fromEntries(new FormData(addForm));
+ if(hasEditedForm())return false;
  try{
   sessionStorage.setItem(updateDraftKey,JSON.stringify({
    screen,screenFrom,selected,portfolioMonth,balanceDate,assetAddDraft,scroll:[...pageScroll],scrollY:window.scrollY,
@@ -189,6 +197,13 @@ async function refreshLive(){
  }
 }
 function renderLive(){
+ if(motion.active){
+  requestAnimationFrame(()=>{
+   if(screen==='home'||screen==='detail'||(screen==='composition'&&!portfolioMonth))renderLive();
+  });
+  return;
+ }
+ const focus=focusLocation(document.activeElement);
  const top=window.scrollY;
  const selectedName=screen==='composition'?allocationItems[allocationSelected]?.name:null;
  render();
@@ -196,6 +211,7 @@ function renderLive(){
   const index=allocationItems.findIndex(item=>item.name===selectedName);
   if(index>=0)showAllocation(index,content.querySelector('[data-allocation-index="'+index+'"]'));
  }
+ if(focus)findFocus(...focus)?.focus({preventScroll:true});
  if(window.scrollY!==top)window.scrollTo(0,top);
 }
 function timeLabel(raw){
@@ -278,11 +294,108 @@ function restoreScroll(){
   if(renderedRoute===key&&window.scrollY!==top)window.scrollTo(0,top);
  });
 }
-function writeRoute(method){
- history[method]({assetNote:{profile:isDemo?'demo':'local',page:screen,asset:selected,date:balanceDate,from:screenFrom}},'');
+const tabPages=[...root.querySelectorAll('nav [data-page]')].map(button=>button.dataset.page);
+const returnViews=new Map();
+let pendingSwipeBack;
+let routeSerial=0;
+const routeSession=Date.now().toString(36);
+
+function findFocus(selector, index){
+ return content.querySelectorAll(selector)[index];
 }
-function nav(next,{historyRoute,back=false,replace=false}={}){
+function focusLocation(element){
+ if(!content.contains(element))return null;
+ const attributes=['data-asset','data-page','data-plan-asset','data-balance','data-balance-date','aria-label','name','type'];
+ const selector=element.localName+attributes.filter(name=>element.hasAttribute(name))
+  .map(name=>'['+name+'="'+CSS.escape(element.getAttribute(name))+'"]').join('');
+ return [selector,[...content.querySelectorAll(selector)].indexOf(element)];
+}
+function rememberReturnView(entry,trigger){
+ const view={
+  snapshot:motion.snapshot(content),
+  scroll:window.scrollY,
+  folds:[...content.querySelectorAll('details')].map(panel=>panel.open),
+  revision:state.revision,
+  focus:focusLocation(trigger||document.activeElement)
+ };
+ returnViews.set(entry,view);
+ if(returnViews.size>8)returnViews.delete(returnViews.keys().next().value);
+ return view.snapshot;
+}
+function restoreReturnView(view){
+ if(!view)return;
+ if(view.revision===state.revision){
+  content.querySelectorAll('details').forEach((panel,i)=>{
+   if(typeof view.folds[i]==='boolean')panel.open=view.folds[i];
+  });
+ }
+ pageScroll.set(renderedRoute,view.scroll);
+ if(view.focus)findFocus(...view.focus)?.focus({preventScroll:true});
+}
+function previewPage(page){
+ const preview=document.createElement('main');
+ const savedItems=allocationItems, savedMonth=trendMonth;
+ try{preview.innerHTML=screens[page].view();}
+ finally{allocationItems=savedItems;trendMonth=savedMonth;}
+ const top=content.getBoundingClientRect().top + window.scrollY - (pageScroll.get(routeKey(page,selected))||0);
+ return motion.snapshot(preview,top);
+}
+function swipeRoutes(){
+ if(!state || busy || content.querySelector('.is-dragging, .is-keyboard-moving'))return null;
+ const back=content.querySelector('[data-back][data-page]');
+ if(back && (!tabPages.includes(screen) || screenFrom==='add')){
+  const page=back.dataset.page;
+  const origin=returnViews.get(history.state?.assetNote?.parent);
+  return {1:{
+   key:page,stacked:true,preview:()=>origin?.snapshot||previewPage(page),
+   go:()=>{
+    if(busy || !confirmLeavingEdits())return false;
+    if(!hasBackEntry(page)){
+     nav(page,{back:true,fromSwipe:true});
+     return true;
+    }
+    return new Promise(resolve=>{
+     const timer=setTimeout(()=>completeSwipeBack(false),800);
+     pendingSwipeBack={resolve,timer};
+     nav(page,{back:true,fromSwipe:true});
+    });
+   }
+  }};
+ }
+ const index=tabPages.indexOf(screen);
+ if(index===-1)return null;
+ const routes={};
+ for(const side of [-1,1]){
+  const page=tabPages[index-side];
+  if(page)routes[side]={
+   key:page,preview:()=>previewPage(page),
+   go:()=>{
+    if(busy || !confirmLeavingEdits())return false;
+    nav(page,{fromSwipe:true});
+    return true;
+   }
+  };
+ }
+ return routes;
+}
+const motion=AssetPageMotion.mount(root,content,swipeRoutes,error=>notify(error.message));
+function completeSwipeBack(ok){
+ if(!pendingSwipeBack)return;
+ const {resolve,timer}=pendingSwipeBack;
+ pendingSwipeBack=null;
+ clearTimeout(timer);
+ resolve(ok);
+}
+function hasBackEntry(page){
+ const current=history.state?.assetNote;
+ return !!current?.parent && screenName(current.from)===page;
+}
+function writeRoute(method,{entry=routeSession+'-'+ ++routeSerial,parent=''}={}){
+ history[method]({assetNote:{profile:isDemo?'demo':'local',page:screen,asset:selected,date:balanceDate,from:screenFrom,entry,parent}},'');
+}
+function nav(next,{historyRoute,back=false,replace=false,fromSwipe=false,trigger}={}){
  if(!state)return;
+ if(!fromSwipe)motion.clear();
  today=dateInJapan();
  rememberScroll();
  if(screen==='add'){
@@ -292,28 +405,39 @@ function nav(next,{historyRoute,back=false,replace=false}={}){
  const current=history.state?.assetNote;
  const asset=historyRoute?historyRoute.asset||'':selected;
  const page=resolveScreen(next,asset);
- if(back&&current?.from&&screenName(current.from)===page){
+ if(back&&hasBackEntry(page)){
   history.back();
   return;
  }
  const sameRoute=current&&routeKey(screenName(current.page),current.asset)===routeKey(page,asset);
+ const forward=!historyRoute&&!sameRoute&&!back&&!replace;
+ const stacked=forward&&(!tabPages.includes(page)||(screen==='add'&&page==='settings'));
+ const backdrop=stacked?rememberReturnView(current?.entry,trigger):null;
+ const restored=historyRoute?returnViews.get(historyRoute.entry):null;
  const from=historyRoute?historyRoute.from:sameRoute?current.from:screen;
  screen=page;
  screenFrom=from?screenName(from):'';
  selected=screens[page].asset?asset:'';
  balanceDate=page==='balance'?(historyRoute?historyRoute.date||'':balanceDate):'';
  if(!historyRoute||historyRoute.page!==screen){
-  writeRoute(historyRoute||sameRoute||back||replace?'replaceState':'pushState');
+  writeRoute(forward?'pushState':'replaceState',sameRoute||historyRoute?(historyRoute||current):{parent:forward?current?.entry:''});
  }
  render();
+ restoreReturnView(restored);
  restoreScroll();
+ if(backdrop)motion.open(backdrop);
  if((screen==='home'||screen==='detail')&&Date.now()-lastLiveUpdate>60000)refreshLive();
 }
 window.addEventListener('popstate',event=>{
  if(!state)return;
  const route=event.state?.assetNote;
- if(!route||route.profile!==(isDemo?'demo':'local'))return;
- nav(route.page,{historyRoute:route});
+ if(!route||route.profile!==(isDemo?'demo':'local')){
+  completeSwipeBack(false);
+  return;
+ }
+ const pending=!!pendingSwipeBack;
+ nav(route.page,{historyRoute:route,fromSwipe:pending});
+ completeSwipeBack(pending);
 });
 function securityName(e){const a=state.assets.find(a=>a.id===e.id)||e;if(a.portfolioGroup)return a.portfolioGroup;const symbol=(a.symbol||'').toUpperCase(),name=a.name.normalize('NFKC').replace(/\s/g,'');if(symbol==='4307.T')return '野村総合研究所（NRI）';if(symbol==='89311239')return 'iシェアーズ・インド株式';if(symbol==='03311187')return 'S&P500';if(symbol==='NVDA'||/NVDA|NVIDIA|エヌビディア/i.test(name))return 'NVIDIA';if(symbol==='VOO'||/S[&＆]?P500|S&P500|S&P\uFF15\uFF10\uFF10|VOO/i.test(name))return 'S&P500';if(symbol==='AAPL'||/AAPL|アップル|Apple/i.test(name))return 'Apple';if(symbol==='MSFT'||/MSFT|マイクロソフト|Microsoft/i.test(name))return 'Microsoft';if(symbol==='COST'||/COST|コストコ|Costco/i.test(name))return 'Costco';return symbol||a.name;}
 function allocationClass(e){if(bucket(e)===3)return '確定拠出年金';if(AssetDomain.hasUnits(e))return '株式';return ['現金・預金','ポイント'].includes(e.type)?'現金':'その他';}
@@ -920,6 +1044,7 @@ root.addEventListener('click',e=>{const monthTarget=e.target.closest('g[data-tre
 document.addEventListener('click',e=>{if(!e.target.closest('.allocation-section,[data-allocation-index]'))closeAllocation();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(helpAnchor)closeHelp(true);else closeAllocation(true);}});
 root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||busy)return;
+ if(b.hasAttribute('data-back')&&!confirmLeavingEdits())return;
  if(b.hasAttribute('data-demo-switch')){
   if(!prepareAssetUpdate()){notify('編集中の項目を保存または閉じてから切り替えてください。');return;}
   try{
@@ -949,7 +1074,7 @@ root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b
   }
   return;
  }
- if(b.hasAttribute('data-local-export')){try{await AssetLocal.download();}catch(error){notify(error.message);}}else if(b.dataset.choiceOperation){if(await action('updateChoice',{category:b.dataset.category,operation:b.dataset.choiceOperation,name:b.dataset.choiceName})){render();notify(b.dataset.choiceOperation==='delete'?'選択肢を削除しました。':b.dataset.choiceOperation==='hide'?'選択肢を非表示にしました。':'選択肢を表示しました。');}}else if(b.dataset.trendToggle){const key=b.dataset.trendToggle;toggleTrend(key);}else if(b.hasAttribute('data-toggle-pension')){includePension=!includePension;try{localStorage.setItem(preferenceKey('include-pension'),includePension?'1':'0');}catch{}render();}else if(b.hasAttribute('data-refresh-live')){refreshLive();}else if(b.hasAttribute('data-hide-amounts')){hiddenAmounts=!hiddenAmounts;try{localStorage.setItem(preferenceKey('hide-amounts'),hiddenAmounts?'1':'0');}catch{}render();}else if(b.dataset.planAsset){selected=b.dataset.planAsset;nav('recurring');}else if(b.dataset.balance){selected=b.dataset.balance;balanceDate=b.dataset.balanceDate||'';nav('balance');}else if(b.dataset.page){if(b.dataset.settingsOpen)openSettings.add(b.dataset.settingsOpen);nav(b.dataset.page,{back:b.hasAttribute('data-back')});}else if(b.dataset.asset){selected=b.dataset.asset;nav('detail');}});
+ if(b.hasAttribute('data-local-export')){try{await AssetLocal.download();}catch(error){notify(error.message);}}else if(b.dataset.choiceOperation){if(await action('updateChoice',{category:b.dataset.category,operation:b.dataset.choiceOperation,name:b.dataset.choiceName})){render();notify(b.dataset.choiceOperation==='delete'?'選択肢を削除しました。':b.dataset.choiceOperation==='hide'?'選択肢を非表示にしました。':'選択肢を表示しました。');}}else if(b.dataset.trendToggle){const key=b.dataset.trendToggle;toggleTrend(key);}else if(b.hasAttribute('data-toggle-pension')){includePension=!includePension;try{localStorage.setItem(preferenceKey('include-pension'),includePension?'1':'0');}catch{}render();}else if(b.hasAttribute('data-refresh-live')){refreshLive();}else if(b.hasAttribute('data-hide-amounts')){hiddenAmounts=!hiddenAmounts;try{localStorage.setItem(preferenceKey('hide-amounts'),hiddenAmounts?'1':'0');}catch{}render();}else if(b.dataset.planAsset){selected=b.dataset.planAsset;nav('recurring',{trigger:b});}else if(b.dataset.balance){selected=b.dataset.balance;balanceDate=b.dataset.balanceDate||'';nav('balance',{trigger:b});}else if(b.dataset.page){if(b.dataset.settingsOpen)openSettings.add(b.dataset.settingsOpen);nav(b.dataset.page,{back:b.hasAttribute('data-back'),trigger:b});}else if(b.dataset.asset){selected=b.dataset.asset;nav('detail',{trigger:b});}});
 root.addEventListener('toggle',event=>{
  const panel=event.target;
  if(!panel.isConnected)return;
@@ -1084,10 +1209,10 @@ root.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;const
   const value=parse(p.value);
   if(value===null)throw Error('評価額を入力してください。');
   if(await action('saveBalance',{id:selected,date:p.date,value,cost:parse(p.cost),quantity:parse(p.quantity,true)})){
-   nav('detail');
+   nav('detail',{back:true});
   }
   return;
- }if(f.matches('[data-manage]')){const p=Object.fromEntries(new FormData(f));p.id=selected;if(await action('editAsset',p)){nav('detail');}return;}if(f.matches('[data-plan]')){
+ }if(f.matches('[data-manage]')){const p=Object.fromEntries(new FormData(f));p.id=selected;if(await action('editAsset',p)){nav('detail',{back:true});}return;}if(f.matches('[data-plan]')){
   const p=Object.fromEntries(new FormData(f));
   const pension=AssetChoices.isPension(state.assets.find(asset=>asset.id===selected));
   const plan={month:p.month,amount:parse(p.amount),day:Number(p.day),grantRate:pension?0:parse(p.grantRate,true),

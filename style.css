@@ -461,3 +461,23 @@ body{background:#f5f6f8}#asset-app{--bg:#f5f6f8;--brand:#197ca5;--pale:#edf5f8;b
 #asset-app .settings-guide { display: grid; gap: 14px; }
 #asset-app .settings-guide h3 { margin-bottom: 3px; font-size: 15px; }
 #asset-app .settings-guide p { color: var(--muted); font-size: 14px; }
+
+#asset-app details.fold-moving { box-sizing: border-box; overflow: clip; }
+
+@media (max-width: 660px) {
+  #asset-app #content { touch-action: pan-y pinch-zoom; }
+}
+#asset-app .page-motion-stage {
+  position: fixed;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--bg);
+}
+#asset-app .page-motion-pane {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+}
+#asset-app .page-motion-pane > :is(main, .profile-banner) { position: absolute; width: 100%; }
+#asset-app .page-motion-card { box-shadow: -8px 0 20px #172d4226; }
